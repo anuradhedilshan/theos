@@ -13,9 +13,13 @@ RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates
     fi \
  && curl -fsSL "https://github.com/anuradhedilshan/obsidian-livesync-headless/releases/download/v${TAG}/obsidian-headless-syncer_${TAG}_linux_${ARCH}.tar.gz" \
     -o /tmp/syncer.tar.gz \
- && tar -xzf /tmp/syncer.tar.gz -C /tmp \
- && install -m 0755 "/tmp/obsidian-headless-syncer_${TAG}_linux_${ARCH}/obsidian-headless-syncer" /usr/local/bin/obsidian-headless-syncer \
- && rm -rf /tmp/syncer.tar.gz /tmp/obsidian-headless-syncer_*
+ && mkdir -p /tmp/syncer-unpack \
+ && tar -xzf /tmp/syncer.tar.gz -C /tmp/syncer-unpack \
+ && BIN_PATH="$(find /tmp/syncer-unpack -type f -name obsidian-headless-syncer | head -n1)" \
+ && test -n "${BIN_PATH}" \
+ && install -m 0755 "${BIN_PATH}" /usr/local/bin/obsidian-headless-syncer \
+ && /usr/local/bin/obsidian-headless-syncer version \
+ && rm -rf /tmp/syncer.tar.gz /tmp/syncer-unpack
 
 COPY entrypoint.sh /usr/local/bin/entrypoint.sh
 RUN chmod +x /usr/local/bin/entrypoint.sh
