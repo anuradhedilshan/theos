@@ -21,10 +21,11 @@ COPY entrypoint.sh /usr/local/bin/entrypoint.sh
 RUN chmod +x /usr/local/bin/entrypoint.sh
 
 WORKDIR /app
-RUN mkdir -p /app/vault /app/data /opt/data
+RUN mkdir -p /app/livesync/vault /app/livesync/data /opt/data
 
-ENV LIVESYNC_VAULT_DIR=/app/vault \
-    LIVESYNC_DB_PATH=/app/data/metadata.db \
+ENV LIVESYNC_VAULT_DIR=/app/livesync/vault \
+    LIVESYNC_DB_PATH=/app/livesync/data/metadata.db \
+    LIVESYNC_CONFIG_PATH=/app/livesync/data/config.yaml \
     LIVESYNC_MCP_ENABLED=true \
     HERMES_HOME=/opt/data \
     HERMES_CMD="gateway run" \

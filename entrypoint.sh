@@ -9,9 +9,9 @@ HERMES_MCP_TRANSPORT="${HERMES_MCP_TRANSPORT:-stdio}"
 
 SYNCER_ADDR="0.0.0.0:${WEB_PORT}"
 SYNCER_LOCAL="127.0.0.1:${WEB_PORT}"
-SYNCER_CONFIG="${LIVESYNC_CONFIG_PATH:-/app/data/config.yaml}"
-VAULT_DIR="${LIVESYNC_VAULT_DIR:-/app/vault}"
-DB_PATH="${LIVESYNC_DB_PATH:-/app/data/metadata.db}"
+SYNCER_CONFIG="${LIVESYNC_CONFIG_PATH:-/app/livesync/data/config.yaml}"
+VAULT_DIR="${LIVESYNC_VAULT_DIR:-/app/livesync/vault}"
+DB_PATH="${LIVESYNC_DB_PATH:-/app/livesync/data/metadata.db}"
 
 mkdir -p "${VAULT_DIR}" "$(dirname "${DB_PATH}")" "$(dirname "${SYNCER_CONFIG}")" "${HERMES_HOME}"
 

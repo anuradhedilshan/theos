@@ -1,6 +1,8 @@
 .git
 /data
 /vault
+/livesync-data
+/livesync-vault
 /hermes-data
 .env
 .env.*

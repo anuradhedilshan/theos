@@ -1,7 +1,8 @@
 setup:
   config:
-    LIVESYNC_VAULT_DIR: /app/vault
-    LIVESYNC_DB_PATH: /app/data/metadata.db
+    LIVESYNC_VAULT_DIR: /app/livesync/vault
+    LIVESYNC_DB_PATH: /app/livesync/data/metadata.db
+    LIVESYNC_CONFIG_PATH: /app/livesync/data/config.yaml
     LIVESYNC_SYNC_SEQUENCE: pull-then-push
     LIVESYNC_PULL_INTERVAL: 30s
     LIVESYNC_PUSH_INTERVAL: 15s

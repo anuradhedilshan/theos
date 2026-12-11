@@ -21,8 +21,9 @@ services:
       # LIVESYNC_S3_SECRET_KEY: "..."
       # LIVESYNC_PASSPHRASE: "..."
 
-      LIVESYNC_VAULT_DIR: "/app/vault"
-      LIVESYNC_DB_PATH: "/app/data/metadata.db"
+      LIVESYNC_VAULT_DIR: "/app/livesync/vault"
+      LIVESYNC_DB_PATH: "/app/livesync/data/metadata.db"
+      LIVESYNC_CONFIG_PATH: "/app/livesync/data/config.yaml"
       LIVESYNC_SYNC_SEQUENCE: "pull-then-push"
       LIVESYNC_PULL_INTERVAL: "30s"
       LIVESYNC_PUSH_INTERVAL: "15s"
@@ -46,6 +47,6 @@ services:
       OPENROUTER_API_KEY: "${OPENROUTER_API_KEY:-}"
       PORT: "42617"
     volumes:
-      - ./vault:/app/vault
-      - ./data:/app/data
+      - ./livesync-vault:/app/livesync/vault
+      - ./livesync-data:/app/livesync/data
       - ./hermes-data:/opt/data

@@ -1,6 +1,8 @@
 # Runtime data, secrets, and local vault
 /data/
 /vault/
+/livesync-data/
+/livesync-vault/
 /hermes-data/
 .env
 .env.*
