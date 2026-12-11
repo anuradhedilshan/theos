@@ -1,0 +1,48 @@
+# theos
+
+Single-image Docker stack combining **[Hermes Agent](https://hermes-agent.nousresearch.com/docs/user-guide/docker)** (`nousresearch/hermes-agent:latest`) with **[obsidian-livesync-headless](https://github.com/anuradhedilshan/obsidian-livesync-headless)** on a single HTTP port (`$PORT` / `42617`).
+
+## Architecture
+
+- **`obsidian-headless-syncer daemon`** listens on `0.0.0.0:$PORT` (`42617`):
+  - Syncs `/app/vault` bi-directionally with Cloudflare R2 / S3 using Obsidian LiveSync E2EE.
+  - Serves `/obsidian/` (Vault Board: Markdown viewer/editor, live sync status & logs, token manager), `/mcp`, `/sse`, `/oauth/*`, and `/healthz`.
+  - Reverse-proxies all other routes (`/*`) to **Hermes Agent** on `http://127.0.0.1:8642`.
+- **`hermes gateway run`** stores persistent state/memory in `/opt/data` and is automatically configured in `/opt/data/config.yaml` to connect to `obsidian_syncer` MCP (`stdio` by default, or `http` via `HERMES_MCP_TRANSPORT=http`).
+
+## Quick Start
+
+```bash
+export LIVESYNC_SETUP_URI='obsidian://setuplivesync?settings=...'
+export LIVESYNC_MCP_AUTH_TOKEN='your-secret-token'
+export OPENROUTER_API_KEY='sk-or-...'
+
+docker compose up -d --build
+```
+
+- **Obsidian Vault Board:** `http://localhost:42617/obsidian/`
+- **MCP Endpoint:** `http://localhost:42617/mcp`
+- **Health Check:** `http://localhost:42617/healthz`
+- **Hermes State:** `./hermes-data` -> `/opt/data`
+- **Plain Vault:** `./vault` -> `/app/vault`
+- **Metadata DB:** `./data` -> `/app/data`
+
+## Pinning Syncer Version
+
+By default, `Dockerfile` installs the `latest` release from `anuradhedilshan/obsidian-livesync-headless`. To pin a specific version:
+
+```bash
+docker compose build --build-arg SYNCER_VERSION=v1.0.1
+```
+
+## Heroku Container Deployment
+
+```bash
+heroku create your-app-name
+heroku stack:set container -a your-app-name
+heroku config:set -a your-app-name \
+  LIVESYNC_SETUP_URI='obsidian://setuplivesync?settings=...' \
+  LIVESYNC_MCP_AUTH_TOKEN='your-secret-token' \
+  OPENROUTER_API_KEY='sk-or-...'
+git push heroku main
+```

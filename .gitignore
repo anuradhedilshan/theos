@@ -1,0 +1,10 @@
+# Runtime data, secrets, and local vault
+/data/
+/vault/
+/hermes-data/
+.env
+.env.*
+*.db
+*.db-wal
+*.db-shm
+*.log

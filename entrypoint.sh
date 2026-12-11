@@ -1,0 +1,88 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+WEB_PORT="${PORT:-42617}"
+HERMES_INTERNAL_PORT="${HERMES_INTERNAL_PORT:-8642}"
+HERMES_HOME="${HERMES_HOME:-/opt/data}"
+HERMES_CMD="${HERMES_CMD:-gateway run}"
+HERMES_MCP_TRANSPORT="${HERMES_MCP_TRANSPORT:-stdio}"
+
+SYNCER_ADDR="0.0.0.0:${WEB_PORT}"
+SYNCER_LOCAL="127.0.0.1:${WEB_PORT}"
+SYNCER_CONFIG="${LIVESYNC_CONFIG_PATH:-/app/data/config.yaml}"
+VAULT_DIR="${LIVESYNC_VAULT_DIR:-/app/vault}"
+DB_PATH="${LIVESYNC_DB_PATH:-/app/data/metadata.db}"
+
+mkdir -p "${VAULT_DIR}" "$(dirname "${DB_PATH}")" "$(dirname "${SYNCER_CONFIG}")" "${HERMES_HOME}"
+
+export HERMES_HOME
+export API_SERVER_ENABLED="${API_SERVER_ENABLED:-true}"
+export API_SERVER_HOST="127.0.0.1"
+export API_SERVER_PORT="${HERMES_INTERNAL_PORT}"
+
+echo "[entrypoint] Starting obsidian-headless-syncer daemon on ${SYNCER_ADDR} (vault=${VAULT_DIR}, proxying non-MCP traffic to Hermes on 127.0.0.1:${HERMES_INTERNAL_PORT})..."
+obsidian-headless-syncer daemon \
+  --config "${SYNCER_CONFIG}" \
+  --vault "${VAULT_DIR}" \
+  --db "${DB_PATH}" \
+  --mcp \
+  --mcp-addr "${SYNCER_ADDR}" \
+  --mcp-proxy-upstream "http://127.0.0.1:${HERMES_INTERNAL_PORT}" &
+SYNCER_PID=$!
+
+cleanup() {
+  echo "[entrypoint] Shutting down..."
+  if [ -n "${HERMES_PID:-}" ]; then
+    kill -TERM "${HERMES_PID}" 2>/dev/null || true
+    wait "${HERMES_PID}" 2>/dev/null || true
+  fi
+  kill -TERM "${SYNCER_PID}" 2>/dev/null || true
+  wait "${SYNCER_PID}" 2>/dev/null || true
+}
+trap cleanup SIGTERM SIGINT
+
+for i in $(seq 1 30); do
+  if curl -sf "http://${SYNCER_LOCAL}/healthz" >/dev/null 2>&1; then
+    echo "[entrypoint] obsidian-headless-syncer is healthy."
+    break
+  fi
+  sleep 1
+done
+
+HERMES_CFG="${HERMES_HOME}/config.yaml"
+touch "${HERMES_CFG}"
+if ! grep -q "obsidian_syncer:" "${HERMES_CFG}"; then
+  {
+    echo ""
+    if ! grep -q "^mcp_servers:" "${HERMES_CFG}"; then
+      echo "mcp_servers:"
+    fi
+    echo "  obsidian_syncer:"
+    if [ "${HERMES_MCP_TRANSPORT}" = "stdio" ]; then
+      echo "    command: \"/usr/local/bin/obsidian-headless-syncer\""
+      echo "    args:"
+      echo "      - \"mcp\""
+      echo "      - \"--config\""
+      echo "      - \"${SYNCER_CONFIG}\""
+      echo "      - \"--vault\""
+      echo "      - \"${VAULT_DIR}\""
+      echo "      - \"--db\""
+      echo "      - \"${DB_PATH}\""
+    else
+      echo "    url: \"http://${SYNCER_LOCAL}/mcp\""
+      if [ -n "${LIVESYNC_MCP_AUTH_TOKEN:-}" ]; then
+        echo "    headers:"
+        echo "      Authorization: \"Bearer ${LIVESYNC_MCP_AUTH_TOKEN}\""
+      fi
+    fi
+  } >> "${HERMES_CFG}"
+  echo "[entrypoint] Added obsidian_syncer MCP (${HERMES_MCP_TRANSPORT}) to ${HERMES_CFG}."
+fi
+
+echo "[entrypoint] Starting hermes (${HERMES_CMD}) on 127.0.0.1:${HERMES_INTERNAL_PORT}..."
+# shellcheck disable=SC2086
+hermes ${HERMES_CMD} &
+HERMES_PID=$!
+
+wait -n "${SYNCER_PID}" "${HERMES_PID}"
+exit $?

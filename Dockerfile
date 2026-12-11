@@ -1,0 +1,41 @@
+FROM nousresearch/hermes-agent:latest
+USER root
+
+ARG TARGETARCH
+ARG SYNCER_VERSION=latest
+
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl tar && rm -rf /var/lib/apt/lists/* \
+ && ARCH="${TARGETARCH:-amd64}" \
+ && if [ "${SYNCER_VERSION}" = "latest" ]; then \
+      TAG="$(curl -fsSL https://api.github.com/repos/anuradhedilshan/obsidian-livesync-headless/releases/latest | sed -n 's/.*"tag_name": *"v\([^"]*\)".*/\1/p' | head -n1)"; \
+    else \
+      TAG="${SYNCER_VERSION#v}"; \
+    fi \
+ && curl -fsSL "https://github.com/anuradhedilshan/obsidian-livesync-headless/releases/download/v${TAG}/obsidian-headless-syncer_${TAG}_linux_${ARCH}.tar.gz" \
+    -o /tmp/syncer.tar.gz \
+ && tar -xzf /tmp/syncer.tar.gz -C /tmp \
+ && install -m 0755 "/tmp/obsidian-headless-syncer_${TAG}_linux_${ARCH}/obsidian-headless-syncer" /usr/local/bin/obsidian-headless-syncer \
+ && rm -rf /tmp/syncer.tar.gz /tmp/obsidian-headless-syncer_*
+
+COPY entrypoint.sh /usr/local/bin/entrypoint.sh
+RUN chmod +x /usr/local/bin/entrypoint.sh
+
+WORKDIR /app
+RUN mkdir -p /app/vault /app/data /opt/data
+
+ENV LIVESYNC_VAULT_DIR=/app/vault \
+    LIVESYNC_DB_PATH=/app/data/metadata.db \
+    LIVESYNC_MCP_ENABLED=true \
+    HERMES_HOME=/opt/data \
+    HERMES_CMD="gateway run" \
+    HERMES_MCP_TRANSPORT=stdio \
+    HERMES_INTERNAL_PORT=8642 \
+    API_SERVER_ENABLED=true \
+    API_SERVER_HOST=127.0.0.1 \
+    API_SERVER_PORT=8642 \
+    PORT=42617
+
+EXPOSE 42617
+HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
+  CMD curl -sf "http://127.0.0.1:${PORT:-42617}/healthz" || exit 1
+ENTRYPOINT ["/usr/local/bin/entrypoint.sh"]
