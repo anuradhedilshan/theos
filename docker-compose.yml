@@ -24,7 +24,9 @@ services:
       # Hermes Agent (https://hermesagent.com/docs/user-guide/docker)
       HERMES_HOME: "/opt/data"
       HERMES_CMD: "${HERMES_CMD:-gateway run}"
-      HERMES_DASHBOARD: "${HERMES_DASHBOARD:-1}"
+      HERMES_WEBAPP_ENABLED: "${HERMES_WEBAPP_ENABLED:-true}"
+      HERMES_WEBAPP_PORT: "9120"
+      HERMES_WEBAPP_PUBLIC_URL: "${HERMES_WEBAPP_PUBLIC_URL:-}"
       HERMES_MCP_TRANSPORT: "${HERMES_MCP_TRANSPORT:-stdio}"
       OPENROUTER_API_KEY: "${OPENROUTER_API_KEY:-}"
       API_SERVER_ENABLED: "true"

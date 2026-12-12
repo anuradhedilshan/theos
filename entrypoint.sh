@@ -3,8 +3,8 @@ set -euo pipefail
 
 WEB_PORT="${PORT:-42617}"
 HERMES_INTERNAL_PORT="${HERMES_INTERNAL_PORT:-8642}"
-HERMES_DASHBOARD="${HERMES_DASHBOARD:-1}"
-HERMES_DASHBOARD_PORT="${HERMES_DASHBOARD_PORT:-9119}"
+HERMES_WEBAPP_ENABLED="${HERMES_WEBAPP_ENABLED:-true}"
+HERMES_WEBAPP_PORT="${HERMES_WEBAPP_PORT:-9120}"
 HERMES_HOME="${HERMES_HOME:-/opt/data}"
 HERMES_CMD="${HERMES_CMD:-gateway run}"
 HERMES_MCP_TRANSPORT="${HERMES_MCP_TRANSPORT:-stdio}"
@@ -15,7 +15,7 @@ SYNCER_CONFIG="${LIVESYNC_CONFIG_PATH:-/app/livesync/data/config.yaml}"
 VAULT_DIR="${LIVESYNC_VAULT_DIR:-/app/livesync/vault}"
 DB_PATH="${LIVESYNC_DB_PATH:-/app/livesync/data/metadata.db}"
 
-# Shared default auth for both Hermes Dashboard (user: admin) and Obsidian /obsidian/ + /mcp
+# Shared default auth for both Hermes Webapp (user: admin) and Obsidian /obsidian/ + /mcp
 ADMIN_USER="${HERMES_ADMIN_USER:-admin}"
 ADMIN_PASS="${LIVESYNC_MCP_AUTH_TOKEN:-${HERMES_ADMIN_PASS:-changeme}}"
 export LIVESYNC_MCP_AUTH_TOKEN="${ADMIN_PASS}"
@@ -34,8 +34,8 @@ export API_SERVER_ENABLED="${API_SERVER_ENABLED:-true}"
 export API_SERVER_HOST="127.0.0.1"
 export API_SERVER_PORT="${HERMES_INTERNAL_PORT}"
 
-PROXY_TARGET="http://127.0.0.1:${HERMES_DASHBOARD_PORT}"
-if [ "${HERMES_DASHBOARD}" != "1" ] && [ "${HERMES_DASHBOARD}" != "true" ]; then
+PROXY_TARGET="http://127.0.0.1:${HERMES_WEBAPP_PORT}"
+if [ "${HERMES_WEBAPP_ENABLED}" != "true" ] && [ "${HERMES_WEBAPP_ENABLED}" != "1" ]; then
   PROXY_TARGET="http://127.0.0.1:${HERMES_INTERNAL_PORT}"
 fi
 
@@ -51,7 +51,7 @@ SYNCER_PID=$!
 
 cleanup() {
   echo "[entrypoint] Shutting down..."
-  for pid in "${DASHBOARD_PID:-}" "${HERMES_PID:-}" "${SYNCER_PID:-}"; do
+  for pid in "${HERMES_PID:-}" "${SYNCER_PID:-}"; do
     [ -n "${pid}" ] && kill -TERM "${pid}" 2>/dev/null || true
   done
   wait 2>/dev/null || true
@@ -63,9 +63,10 @@ for _ in $(seq 1 30); do
   sleep 1
 done
 
-# Register obsidian_syncer MCP server in Hermes config.yaml if missing
+# Register obsidian_syncer MCP server and Gateway Webapp in Hermes config.yaml
 HERMES_CFG="${HERMES_HOME}/config.yaml"
 touch "${HERMES_CFG}"
+
 if ! grep -q "obsidian_syncer:" "${HERMES_CFG}"; then
   {
     echo ""
@@ -83,18 +84,28 @@ if ! grep -q "obsidian_syncer:" "${HERMES_CFG}"; then
   echo "[entrypoint] Registered obsidian_syncer MCP (${HERMES_MCP_TRANSPORT}) in ${HERMES_CFG}."
 fi
 
-# Start Hermes Dashboard (port 9119) with persistent basic_auth password in config.yaml
-if [ "${HERMES_DASHBOARD}" = "1" ] || [ "${HERMES_DASHBOARD}" = "true" ]; then
-  if ! grep -q "basic_auth:" "${HERMES_CFG}"; then
-    printf '%s\n' "${ADMIN_PASS}" | hermes dashboard password --username "${ADMIN_USER}" --password-stdin >/dev/null || true
+if [ "${HERMES_WEBAPP_ENABLED}" = "true" ] || [ "${HERMES_WEBAPP_ENABLED}" = "1" ]; then
+  if ! grep -q "^webapp:" "${HERMES_CFG}"; then
+    {
+      echo ""
+      echo "webapp:"
+      echo "  enabled: true"
+      echo "  host: 0.0.0.0"
+      echo "  port: ${HERMES_WEBAPP_PORT}"
+      if [ -n "${HERMES_WEBAPP_PUBLIC_URL:-}" ]; then
+        echo "  public_url: \"${HERMES_WEBAPP_PUBLIC_URL}\""
+      fi
+    } >> "${HERMES_CFG}"
+    echo "[entrypoint] Enabled Hermes Gateway Webapp on 0.0.0.0:${HERMES_WEBAPP_PORT}."
   fi
-  chmod -R 0777 "${HERMES_HOME}" 2>/dev/null || true
-  echo "[entrypoint] Starting hermes dashboard on 0.0.0.0:${HERMES_DASHBOARD_PORT} (basic_auth gated)..."
-  hermes dashboard --host 0.0.0.0 --port "${HERMES_DASHBOARD_PORT}" &
-  DASHBOARD_PID=$!
+  if ! grep -q "basic_auth:" "${HERMES_CFG}"; then
+    printf '%s\n' "${ADMIN_PASS}" | hermes webapp password --username "${ADMIN_USER}" --password-stdin >/dev/null || true
+  fi
 fi
 
-echo "[entrypoint] Starting hermes (${HERMES_CMD}) on 127.0.0.1:${HERMES_INTERNAL_PORT}..."
+chmod -R 0777 "${HERMES_HOME}" 2>/dev/null || true
+
+echo "[entrypoint] Starting hermes (${HERMES_CMD})..."
 # shellcheck disable=SC2086
 hermes ${HERMES_CMD} &
 HERMES_PID=$!

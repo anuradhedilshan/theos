@@ -16,7 +16,7 @@ docker compose up -d --build
 
 | Service | URL | Login |
 |---|---|---|
-| **Hermes Web Dashboard** | `http://localhost:42617/` | User: `admin`, Password: `$LIVESYNC_MCP_AUTH_TOKEN` (default `changeme`) |
+| **Hermes Webapp (New UI)** | `http://localhost:42617/` | User: `admin`, Password: `$LIVESYNC_MCP_AUTH_TOKEN` (default `changeme`) |
 | **Obsidian Vault Board** | `http://localhost:42617/obsidian/` | Password: `$LIVESYNC_MCP_AUTH_TOKEN` (default `changeme`) |
 | **MCP + OAuth 2.1** | `http://localhost:42617/mcp` | Bearer / OAuth 2.1 PKCE |
 | **Health Check** | `http://localhost:42617/healthz` | Public |
@@ -30,5 +30,5 @@ docker compose up -d --build
 | **Obsidian Config & DB** | `./livesync-data` | `/app/livesync/data` (`config.yaml`, `metadata.db`) |
 
 ## How It Works
-- `obsidian-headless-syncer daemon` listens on `0.0.0.0:$PORT` (`42617`), syncs `/app/livesync/vault` with S3/R2, serves `/obsidian/` + `/mcp` + `/oauth/*`, and reverse-proxies `/*` to `hermes dashboard` (`127.0.0.1:9119`, enabled via `HERMES_DASHBOARD=1`).
-- `hermes gateway run` runs alongside it and connects to `obsidian_syncer` MCP over `stdio` (configured automatically in `/opt/data/config.yaml`).
+- `obsidian-headless-syncer daemon` listens on `0.0.0.0:$PORT` (`42617`), syncs `/app/livesync/vault` with S3/R2, serves `/obsidian/` + `/mcp` + `/oauth/*`, and reverse-proxies `/*` to the **Hermes Gateway Webapp** (`127.0.0.1:9120`).
+- `hermes gateway run` serves the new Webapp directly (`webapp.enabled: true` in `/opt/data/config.yaml`) and connects to `obsidian_syncer` MCP over `stdio`.
