@@ -3,6 +3,8 @@ set -euo pipefail
 
 WEB_PORT="${PORT:-42617}"
 HERMES_INTERNAL_PORT="${HERMES_INTERNAL_PORT:-8642}"
+HERMES_DASHBOARD_ENABLED="${HERMES_DASHBOARD_ENABLED:-true}"
+HERMES_DASHBOARD_PORT="${HERMES_DASHBOARD_PORT:-9119}"
 HERMES_HOME="${HERMES_HOME:-/opt/data}"
 HERMES_CMD="${HERMES_CMD:-gateway run}"
 HERMES_MCP_TRANSPORT="${HERMES_MCP_TRANSPORT:-stdio}"
@@ -29,18 +31,27 @@ export API_SERVER_ENABLED="${API_SERVER_ENABLED:-true}"
 export API_SERVER_HOST="127.0.0.1"
 export API_SERVER_PORT="${HERMES_INTERNAL_PORT}"
 
-echo "[entrypoint] Starting obsidian-headless-syncer daemon on ${SYNCER_ADDR} (vault=${VAULT_DIR}, proxying non-MCP traffic to Hermes on 127.0.0.1:${HERMES_INTERNAL_PORT})..."
+PROXY_TARGET="http://127.0.0.1:${HERMES_DASHBOARD_PORT}"
+if [ "${HERMES_DASHBOARD_ENABLED}" != "true" ]; then
+  PROXY_TARGET="http://127.0.0.1:${HERMES_INTERNAL_PORT}"
+fi
+
+echo "[entrypoint] Starting obsidian-headless-syncer daemon on ${SYNCER_ADDR} (vault=${VAULT_DIR}, proxying non-MCP traffic to ${PROXY_TARGET})..."
 obsidian-headless-syncer daemon \
   --config "${SYNCER_CONFIG}" \
   --vault "${VAULT_DIR}" \
   --db "${DB_PATH}" \
   --mcp \
   --mcp-addr "${SYNCER_ADDR}" \
-  --mcp-proxy-upstream "http://127.0.0.1:${HERMES_INTERNAL_PORT}" &
+  --mcp-proxy-upstream "${PROXY_TARGET}" &
 SYNCER_PID=$!
 
 cleanup() {
   echo "[entrypoint] Shutting down..."
+  if [ -n "${DASHBOARD_PID:-}" ]; then
+    kill -TERM "${DASHBOARD_PID}" 2>/dev/null || true
+    wait "${DASHBOARD_PID}" 2>/dev/null || true
+  fi
   if [ -n "${HERMES_PID:-}" ]; then
     kill -TERM "${HERMES_PID}" 2>/dev/null || true
     wait "${HERMES_PID}" 2>/dev/null || true
@@ -110,6 +121,12 @@ else
   chown -R 10000:10000 "${HERMES_HOME}" 2>/dev/null || true
 fi
 chmod -R 0777 "${HERMES_HOME}" 2>/dev/null || true
+
+if [ "${HERMES_DASHBOARD_ENABLED}" = "true" ]; then
+  echo "[entrypoint] Starting hermes dashboard on 127.0.0.1:${HERMES_DASHBOARD_PORT}..."
+  hermes dashboard --host 127.0.0.1 --port "${HERMES_DASHBOARD_PORT}" &
+  DASHBOARD_PID=$!
+fi
 
 echo "[entrypoint] Starting hermes (${HERMES_CMD}) on 127.0.0.1:${HERMES_INTERNAL_PORT}..."
 # shellcheck disable=SC2086

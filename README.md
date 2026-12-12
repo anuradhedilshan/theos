@@ -7,7 +7,7 @@ Single-image Docker stack combining **[Hermes Agent](https://hermes-agent.nousre
 - **`obsidian-headless-syncer daemon`** listens on `0.0.0.0:$PORT` (`42617`):
   - Syncs `/app/livesync/vault` bi-directionally with Cloudflare R2 / S3 using Obsidian LiveSync E2EE.
   - Serves `/obsidian/` (Vault Board: Markdown viewer/editor, live sync status & logs, token manager), `/mcp`, `/sse`, `/oauth/*`, and `/healthz`.
-  - Reverse-proxies all other routes (`/*`) to **Hermes Agent** on `http://127.0.0.1:8642`.
+  - Reverse-proxies all other routes (`/*`) to **Hermes Web Dashboard** on `http://127.0.0.1:9119` (configurable via `HERMES_DASHBOARD_ENABLED` / `HERMES_DASHBOARD_PORT`).
 - **`hermes gateway run`** stores persistent state/memory in `/opt/data` and is automatically configured in `/opt/data/config.yaml` to connect to `obsidian_syncer` MCP (`stdio` by default, or `http` via `HERMES_MCP_TRANSPORT=http`).
 
 ## Quick Start
@@ -20,6 +20,7 @@ export OPENROUTER_API_KEY='sk-or-...'
 docker compose up -d --build
 ```
 
+- **Hermes Web Dashboard:** `http://localhost:42617/`
 - **Obsidian Vault Board:** `http://localhost:42617/obsidian/`
 - **MCP Endpoint:** `http://localhost:42617/mcp`
 - **Health Check:** `http://localhost:42617/healthz`
