@@ -89,8 +89,8 @@ if [ "${HERMES_DASHBOARD}" = "1" ] || [ "${HERMES_DASHBOARD}" = "true" ]; then
     printf '%s\n' "${ADMIN_PASS}" | hermes dashboard password --username "${ADMIN_USER}" --password-stdin >/dev/null || true
   fi
   chmod -R 0777 "${HERMES_HOME}" 2>/dev/null || true
-  echo "[entrypoint] Starting hermes dashboard on 127.0.0.1:${HERMES_DASHBOARD_PORT}..."
-  hermes dashboard --host 127.0.0.1 --port "${HERMES_DASHBOARD_PORT}" &
+  echo "[entrypoint] Starting hermes dashboard on 0.0.0.0:${HERMES_DASHBOARD_PORT} (basic_auth gated)..."
+  hermes dashboard --host 0.0.0.0 --port "${HERMES_DASHBOARD_PORT}" &
   DASHBOARD_PID=$!
 fi
 
