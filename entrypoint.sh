@@ -88,6 +88,15 @@ if ! grep -q "obsidian_syncer:" "${HERMES_CFG}"; then
   echo "[entrypoint] Added obsidian_syncer MCP (${HERMES_MCP_TRANSPORT}) to ${HERMES_CFG}."
 fi
 
+HERMES_ENV="${HERMES_HOME}/.env"
+touch "${HERMES_ENV}"
+grep -q "^API_SERVER_ENABLED=" "${HERMES_ENV}" || echo "API_SERVER_ENABLED=${API_SERVER_ENABLED}" >> "${HERMES_ENV}"
+grep -q "^API_SERVER_HOST=" "${HERMES_ENV}" || echo "API_SERVER_HOST=127.0.0.1" >> "${HERMES_ENV}"
+grep -q "^API_SERVER_PORT=" "${HERMES_ENV}" || echo "API_SERVER_PORT=${HERMES_INTERNAL_PORT}" >> "${HERMES_ENV}"
+if [ -n "${API_SERVER_KEY:-}" ] && ! grep -q "^API_SERVER_KEY=" "${HERMES_ENV}"; then
+  echo "API_SERVER_KEY=${API_SERVER_KEY}" >> "${HERMES_ENV}"
+fi
+
 if id hermes >/dev/null 2>&1; then
   chown -R hermes:hermes "${HERMES_HOME}" 2>/dev/null || true
 else
