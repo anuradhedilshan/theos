@@ -13,12 +13,16 @@ SYNCER_CONFIG="${LIVESYNC_CONFIG_PATH:-/app/livesync/data/config.yaml}"
 VAULT_DIR="${LIVESYNC_VAULT_DIR:-/app/livesync/vault}"
 DB_PATH="${LIVESYNC_DB_PATH:-/app/livesync/data/metadata.db}"
 
-mkdir -p "${VAULT_DIR}" "$(dirname "${DB_PATH}")" "$(dirname "${SYNCER_CONFIG}")" "${HERMES_HOME}" "${HERMES_HOME}/cron"
+echo "[entrypoint] Running as $(id)"
+mkdir -p "${VAULT_DIR}" "$(dirname "${DB_PATH}")" "$(dirname "${SYNCER_CONFIG}")" \
+  "${HERMES_HOME}" "${HERMES_HOME}/cron" "${HERMES_HOME}/sessions" "${HERMES_HOME}/memories" "${HERMES_HOME}/logs"
 
 if id hermes >/dev/null 2>&1; then
   chown -R hermes:hermes "${HERMES_HOME}" "${VAULT_DIR}" "$(dirname "${DB_PATH}")" "$(dirname "${SYNCER_CONFIG}")" 2>/dev/null || true
+else
+  chown -R 10000:10000 "${HERMES_HOME}" 2>/dev/null || true
 fi
-chmod -R a+rwX "${HERMES_HOME}" "${VAULT_DIR}" "$(dirname "${DB_PATH}")" 2>/dev/null || true
+chmod -R 0777 "${HERMES_HOME}" "${VAULT_DIR}" "$(dirname "${DB_PATH}")" 2>/dev/null || true
 
 export HERMES_HOME
 export API_SERVER_ENABLED="${API_SERVER_ENABLED:-true}"
@@ -86,8 +90,10 @@ fi
 
 if id hermes >/dev/null 2>&1; then
   chown -R hermes:hermes "${HERMES_HOME}" 2>/dev/null || true
+else
+  chown -R 10000:10000 "${HERMES_HOME}" 2>/dev/null || true
 fi
-chmod -R a+rwX "${HERMES_HOME}" 2>/dev/null || true
+chmod -R 0777 "${HERMES_HOME}" 2>/dev/null || true
 
 echo "[entrypoint] Starting hermes (${HERMES_CMD}) on 127.0.0.1:${HERMES_INTERNAL_PORT}..."
 # shellcheck disable=SC2086
