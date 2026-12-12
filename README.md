@@ -20,8 +20,8 @@ export OPENROUTER_API_KEY='sk-or-...'
 docker compose up -d --build
 ```
 
-- **Hermes Web Dashboard:** `http://localhost:42617/`
-- **Obsidian Vault Board:** `http://localhost:42617/obsidian/`
+- **Hermes Web Dashboard:** `http://localhost:42617/` (Username: `admin`, Password: your `LIVESYNC_MCP_AUTH_TOKEN` or `HERMES_DASHBOARD_BASIC_AUTH_PASSWORD`, defaults to `changeme`)
+- **Obsidian Vault Board:** `http://localhost:42617/obsidian/` (Password: your `LIVESYNC_MCP_AUTH_TOKEN`, defaults to `changeme`)
 - **MCP Endpoint:** `http://localhost:42617/mcp`
 - **Health Check:** `http://localhost:42617/healthz`
 - **Hermes State:** `./hermes-data` -> `/opt/data` (`config.yaml` for Hermes)
