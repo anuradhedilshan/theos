@@ -136,6 +136,11 @@ fi
 chmod -R 0777 "${HERMES_HOME}" 2>/dev/null || true
 
 if [ "${HERMES_DASHBOARD}" = "1" ] || [ "${HERMES_DASHBOARD}" = "true" ]; then
+  if ! grep -q "basic_auth:" "${HERMES_CFG}"; then
+    echo "[entrypoint] Configuring Hermes Dashboard password for user '${HERMES_DASHBOARD_BASIC_AUTH_USERNAME}'..."
+    printf '%s\n' "${HERMES_DASHBOARD_BASIC_AUTH_PASSWORD}" | \
+      hermes dashboard password --username "${HERMES_DASHBOARD_BASIC_AUTH_USERNAME}" --password-stdin >/dev/null || true
+  fi
   echo "[entrypoint] Starting hermes dashboard (HERMES_DASHBOARD=${HERMES_DASHBOARD}) on 127.0.0.1:${HERMES_DASHBOARD_PORT}..."
   hermes dashboard --host 127.0.0.1 --port "${HERMES_DASHBOARD_PORT}" &
   DASHBOARD_PID=$!
