@@ -3,7 +3,7 @@ set -euo pipefail
 
 WEB_PORT="${PORT:-42617}"
 HERMES_INTERNAL_PORT="${HERMES_INTERNAL_PORT:-8642}"
-HERMES_DASHBOARD_ENABLED="${HERMES_DASHBOARD_ENABLED:-true}"
+HERMES_DASHBOARD="${HERMES_DASHBOARD:-1}"
 HERMES_DASHBOARD_PORT="${HERMES_DASHBOARD_PORT:-9119}"
 HERMES_HOME="${HERMES_HOME:-/opt/data}"
 HERMES_CMD="${HERMES_CMD:-gateway run}"
@@ -32,7 +32,7 @@ export API_SERVER_HOST="127.0.0.1"
 export API_SERVER_PORT="${HERMES_INTERNAL_PORT}"
 
 PROXY_TARGET="http://127.0.0.1:${HERMES_DASHBOARD_PORT}"
-if [ "${HERMES_DASHBOARD_ENABLED}" != "true" ]; then
+if [ "${HERMES_DASHBOARD}" != "1" ] && [ "${HERMES_DASHBOARD}" != "true" ]; then
   PROXY_TARGET="http://127.0.0.1:${HERMES_INTERNAL_PORT}"
 fi
 
@@ -115,8 +115,8 @@ else
 fi
 chmod -R 0777 "${HERMES_HOME}" 2>/dev/null || true
 
-if [ "${HERMES_DASHBOARD_ENABLED}" = "true" ]; then
-  echo "[entrypoint] Starting hermes dashboard on 127.0.0.1:${HERMES_DASHBOARD_PORT}..."
+if [ "${HERMES_DASHBOARD}" = "1" ] || [ "${HERMES_DASHBOARD}" = "true" ]; then
+  echo "[entrypoint] Starting hermes dashboard (HERMES_DASHBOARD=${HERMES_DASHBOARD}) on 127.0.0.1:${HERMES_DASHBOARD_PORT}..."
   hermes dashboard --host 127.0.0.1 --port "${HERMES_DASHBOARD_PORT}" &
   DASHBOARD_PID=$!
 fi
