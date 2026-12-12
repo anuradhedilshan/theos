@@ -108,13 +108,6 @@ if [ -n "${API_SERVER_KEY:-}" ] && ! grep -q "^API_SERVER_KEY=" "${HERMES_ENV}";
   echo "API_SERVER_KEY=${API_SERVER_KEY}" >> "${HERMES_ENV}"
 fi
 
-hermes config set API_SERVER_ENABLED "${API_SERVER_ENABLED}" >/dev/null 2>&1 || true
-hermes config set API_SERVER_HOST "127.0.0.1" >/dev/null 2>&1 || true
-hermes config set API_SERVER_PORT "${HERMES_INTERNAL_PORT}" >/dev/null 2>&1 || true
-if [ -n "${API_SERVER_KEY:-}" ]; then
-  hermes config set API_SERVER_KEY "${API_SERVER_KEY}" >/dev/null 2>&1 || true
-fi
-
 if id hermes >/dev/null 2>&1; then
   chown -R hermes:hermes "${HERMES_HOME}" 2>/dev/null || true
 else
