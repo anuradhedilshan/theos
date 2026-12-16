@@ -39,6 +39,15 @@ if [ "${HERMES_WEBAPP_ENABLED}" != "true" ] && [ "${HERMES_WEBAPP_ENABLED}" != "
   PROXY_TARGET="http://127.0.0.1:${HERMES_INTERNAL_PORT}"
 fi
 
+if [ -n "${LIVESYNC_SETUP_URI:-}" ] && [ ! -s "${SYNCER_CONFIG}" ]; then
+  echo "[entrypoint] Importing LIVESYNC_SETUP_URI into ${SYNCER_CONFIG}..."
+  if [ -n "${LIVESYNC_URI_PASSPHRASE:-}" ]; then
+    obsidian-headless-syncer setup --config "${SYNCER_CONFIG}" --vault "${VAULT_DIR}" --db "${DB_PATH}" --uri-passphrase "${LIVESYNC_URI_PASSPHRASE}" "${LIVESYNC_SETUP_URI}" || true
+  else
+    obsidian-headless-syncer setup --config "${SYNCER_CONFIG}" --vault "${VAULT_DIR}" --db "${DB_PATH}" "${LIVESYNC_SETUP_URI}" || true
+  fi
+fi
+
 echo "[entrypoint] Starting obsidian-headless-syncer on ${SYNCER_ADDR} (proxying /* -> ${PROXY_TARGET})..."
 obsidian-headless-syncer daemon \
   --config "${SYNCER_CONFIG}" \
