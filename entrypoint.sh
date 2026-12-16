@@ -12,7 +12,7 @@ HERMES_MCP_TRANSPORT="${HERMES_MCP_TRANSPORT:-stdio}"
 SYNCER_ADDR="0.0.0.0:${WEB_PORT}"
 SYNCER_LOCAL="127.0.0.1:${WEB_PORT}"
 SYNCER_CONFIG="${LIVESYNC_CONFIG_PATH:-/app/livesync/data/config.yaml}"
-VAULT_DIR="${LIVESYNC_VAULT_DIR:-/app/livesync/vault}"
+VAULT_DIR="${LIVESYNC_VAULT_DIR:-/opt/data/vault}"
 DB_PATH="${LIVESYNC_DB_PATH:-/app/livesync/data/metadata.db}"
 
 # Shared default auth for both Hermes Webapp (user: admin) and Obsidian /obsidian/ + /mcp

@@ -1,6 +1,6 @@
 setup:
   config:
-    LIVESYNC_VAULT_DIR: /app/livesync/vault
+    LIVESYNC_VAULT_DIR: /opt/data/vault
     LIVESYNC_DB_PATH: /app/livesync/data/metadata.db
     LIVESYNC_CONFIG_PATH: /app/livesync/data/config.yaml
     LIVESYNC_SYNC_SEQUENCE: pull-then-push

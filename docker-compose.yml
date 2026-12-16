@@ -15,7 +15,7 @@ services:
       # Obsidian LiveSync (Setup URI or explicit S3/R2 env vars)
       LIVESYNC_SETUP_URI: "${LIVESYNC_SETUP_URI:-}"
       LIVESYNC_URI_PASSPHRASE: "${LIVESYNC_URI_PASSPHRASE:-}"
-      LIVESYNC_VAULT_DIR: "/app/livesync/vault"
+      LIVESYNC_VAULT_DIR: "/opt/data/vault"
       LIVESYNC_DB_PATH: "/app/livesync/data/metadata.db"
       LIVESYNC_CONFIG_PATH: "/app/livesync/data/config.yaml"
       LIVESYNC_MCP_ENABLED: "true"
@@ -33,6 +33,5 @@ services:
       API_SERVER_KEY: "${API_SERVER_KEY:-}"
       PORT: "42617"
     volumes:
-      - ./livesync-vault:/app/livesync/vault
       - ./livesync-data:/app/livesync/data
       - ./hermes-data:/opt/data

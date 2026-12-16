@@ -26,9 +26,9 @@ docker compose up -d --build
 | Purpose | Host Volume | Container Path |
 |---|---|---|
 | **Hermes State & Config** | `./hermes-data` | `/opt/data` (`config.yaml`, `cron/`, `sessions/`, `memories/`) |
-| **Obsidian Plain Vault** | `./livesync-vault` | `/app/livesync/vault` |
+| **Obsidian Plain Vault** | `./hermes-data/vault` | `/opt/data/vault` |
 | **Obsidian Config & DB** | `./livesync-data` | `/app/livesync/data` (`config.yaml`, `metadata.db`) |
 
 ## How It Works
-- `obsidian-headless-syncer daemon` listens on `0.0.0.0:$PORT` (`42617`), syncs `/app/livesync/vault` with S3/R2, serves `/obsidian/` + `/mcp` + `/oauth/*`, and reverse-proxies `/*` to the **Hermes Gateway Webapp** (`127.0.0.1:9120`).
+- `obsidian-headless-syncer daemon` listens on `0.0.0.0:$PORT` (`42617`), syncs `/opt/data/vault` with S3/R2, serves `/obsidian/` + `/mcp` + `/oauth/*`, and reverse-proxies `/*` to the **Hermes Gateway Webapp** (`127.0.0.1:9120`).
 - `hermes gateway run` serves the new Webapp directly (`webapp.enabled: true` in `/opt/data/config.yaml`) and connects to `obsidian_syncer` MCP over `stdio`.
