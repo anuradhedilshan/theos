@@ -4,10 +4,14 @@ USER root
 ARG TARGETARCH
 ARG SYNCER_VERSION=latest
 
-RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl tar && rm -rf /var/lib/apt/lists/* \
- && ARCH="${TARGETARCH:-amd64}" \
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl tar && rm -rf /var/lib/apt/lists/*
+
+# Invalidates Docker cache automatically whenever a new GitHub Release is published
+ADD https://api.github.com/repos/anuradhedilshan/obsidian-livesync-headless/releases/latest /tmp/latest-release.json
+
+RUN ARCH="${TARGETARCH:-amd64}" \
  && if [ "${SYNCER_VERSION}" = "latest" ]; then \
-      TAG="$(curl -fsSL https://api.github.com/repos/anuradhedilshan/obsidian-livesync-headless/releases/latest | sed -n 's/.*"tag_name": *"v\([^"]*\)".*/\1/p' | head -n1)"; \
+      TAG="$(sed -n 's/.*"tag_name": *"v\([^"]*\)".*/\1/p' /tmp/latest-release.json | head -n1)"; \
     else \
       TAG="${SYNCER_VERSION#v}"; \
     fi \
@@ -19,7 +23,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates
  && test -n "${BIN_PATH}" \
  && install -m 0755 "${BIN_PATH}" /usr/local/bin/obsidian-headless-syncer \
  && /usr/local/bin/obsidian-headless-syncer version \
- && rm -rf /tmp/syncer.tar.gz /tmp/syncer-unpack
+ && rm -rf /tmp/syncer.tar.gz /tmp/syncer-unpack /tmp/latest-release.json
 
 COPY entrypoint.sh /usr/local/bin/entrypoint.sh
 RUN chmod +x /usr/local/bin/entrypoint.sh
