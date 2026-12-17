@@ -49,10 +49,11 @@ R2_READY="false"
 if [ "${R2_BACKUP_ENABLED}" = "true" ] && [ -n "${R2_ENDPOINT}" ] && [ -n "${R2_BUCKET}" ] && [ -n "${R2_ACCESS_KEY}" ] && [ -n "${R2_SECRET_KEY}" ]; then
   export RCLONE_CONFIG_R2_TYPE="s3"
   export RCLONE_CONFIG_R2_PROVIDER="Cloudflare"
+  export RCLONE_CONFIG_R2_REGION="auto"
   export RCLONE_CONFIG_R2_ACCESS_KEY_ID="${R2_ACCESS_KEY}"
   export RCLONE_CONFIG_R2_SECRET_ACCESS_KEY="${R2_SECRET_KEY}"
-  export RCLONE_CONFIG_R2_ENDPOINT="${R2_ENDPOINT}"
-  export RCLONE_CONFIG_R2_ACL="private"
+  export RCLONE_CONFIG_R2_ENDPOINT="${R2_ENDPOINT%/}"
+  export RCLONE_CONFIG_R2_NO_CHECK_BUCKET="true"
   R2_READY="true"
 elif [ "${R2_BACKUP_ENABLED}" = "true" ]; then
   echo "[entrypoint] HERMES_R2_BUCKET/ENDPOINT/ACCESS_KEY/SECRET_KEY not set; skipping Hermes R2 backup."
