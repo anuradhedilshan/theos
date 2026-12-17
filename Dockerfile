@@ -4,13 +4,17 @@ USER root
 ARG TARGETARCH
 ARG SYNCER_VERSION=latest
 
-RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl tar unzip && rm -rf /var/lib/apt/lists/* \
- && ARCH="${TARGETARCH:-amd64}" \
- && curl -fsSL "https://downloads.rclone.org/rclone-current-linux-${ARCH}.zip" -o /tmp/rclone.zip \
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl tar unzip && rm -rf /var/lib/apt/lists/*
+
+ADD https://api.github.com/repos/rclone/rclone/releases/latest /tmp/rclone-latest.json
+
+RUN ARCH="${TARGETARCH:-amd64}" \
+ && RCLONE_TAG="$(sed -n 's/.*"tag_name": *"v\([^"]*\)".*/\1/p' /tmp/rclone-latest.json | head -n1)" \
+ && curl -fsSL "https://github.com/rclone/rclone/releases/download/v${RCLONE_TAG}/rclone-v${RCLONE_TAG}-linux-${ARCH}.zip" -o /tmp/rclone.zip \
  && unzip -jq /tmp/rclone.zip "*/rclone" -d /usr/local/bin \
  && chmod 0755 /usr/local/bin/rclone \
  && rclone version \
- && rm -f /tmp/rclone.zip
+ && rm -f /tmp/rclone.zip /tmp/rclone-latest.json
 
 # Invalidates Docker cache automatically whenever a new GitHub Release is published
 ADD https://api.github.com/repos/anuradhedilshan/obsidian-livesync-headless/releases/latest /tmp/latest-release.json
