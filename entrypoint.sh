@@ -24,7 +24,11 @@ ADMIN_USER="${HERMES_ADMIN_USER:-admin}"
 ADMIN_PASS="${LIVESYNC_MCP_AUTH_TOKEN:-${HERMES_ADMIN_PASS:-changeme}}"
 export LIVESYNC_MCP_AUTH_TOKEN="${ADMIN_PASS}"
 if [ "${ADMIN_PASS}" = "changeme" ]; then
-  log_warn "Using default password 'changeme' (user=${ADMIN_USER}). Set LIVESYNC_MCP_AUTH_TOKEN in production."
+  if [ -n "${DYNO:-}" ]; then
+    log_error "Refusing to start on Heroku with default password 'changeme'. Set LIVESYNC_MCP_AUTH_TOKEN via heroku config:set."
+    exit 1
+  fi
+  log_warn "Using default password 'changeme' (user=${ADMIN_USER}). Set LIVESYNC_MCP_AUTH_TOKEN before exposing publicly."
 fi
 
 mkdir -p "${VAULT_DIR}" "$(dirname "${DB_PATH}")" "$(dirname "${SYNCER_CONFIG}")" \
@@ -80,6 +84,8 @@ fi
 
 R2_EXCLUDES=(
   --exclude "vault/**"
+  --exclude ".env"
+  --exclude ".env.*"
   --exclude "*.lock"
   --exclude "*.sock"
   --exclude "gateway.pid"
@@ -109,13 +115,14 @@ if [ "${R2_READY}" = "true" ]; then
   fi
 fi
 
-chown -R 10000:10000 "${HERMES_HOME}" 2>/dev/null || true
-chmod -R 0777 "${HERMES_HOME}" "${VAULT_DIR}" "$(dirname "${DB_PATH}")" 2>/dev/null || true
+chmod 0750 "${HERMES_HOME}" "${VAULT_DIR}" "$(dirname "${DB_PATH}")" 2>/dev/null || true
+[ -f "${SYNCER_CONFIG}" ] && chmod 0600 "${SYNCER_CONFIG}" 2>/dev/null || true
 
 export HERMES_HOME
 export API_SERVER_ENABLED="${API_SERVER_ENABLED:-true}"
 export API_SERVER_HOST="127.0.0.1"
 export API_SERVER_PORT="${HERMES_INTERNAL_PORT}"
+export API_SERVER_KEY="${API_SERVER_KEY:-${ADMIN_PASS}}"
 
 PROXY_TARGET="http://127.0.0.1:${HERMES_WEBAPP_PORT}"
 if [ "${HERMES_WEBAPP_ENABLED}" != "true" ] && [ "${HERMES_WEBAPP_ENABLED}" != "1" ]; then
@@ -191,7 +198,8 @@ if [ "${HERMES_WEBAPP_ENABLED}" = "true" ] || [ "${HERMES_WEBAPP_ENABLED}" = "1"
   fi
 fi
 
-chmod -R 0777 "${HERMES_HOME}" 2>/dev/null || true
+chmod 0750 "${HERMES_HOME}" 2>/dev/null || true
+[ -f "${HERMES_CFG}" ] && chmod 0600 "${HERMES_CFG}" 2>/dev/null || true
 
 if [ "${R2_READY}" = "true" ] && [ "${R2_BACKUP_INTERVAL}" -gt 0 ] 2>/dev/null; then
   (

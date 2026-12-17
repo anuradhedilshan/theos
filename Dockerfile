@@ -27,20 +27,23 @@ RUN ARCH="${TARGETARCH:-amd64}" \
     fi \
  && curl -fsSL "https://github.com/anuradhedilshan/obsidian-livesync-headless/releases/download/v${TAG}/obsidian-headless-syncer_${TAG}_linux_${ARCH}.tar.gz" \
     -o /tmp/syncer.tar.gz \
+ && curl -fsSL "https://github.com/anuradhedilshan/obsidian-livesync-headless/releases/download/v${TAG}/checksums.txt" \
+    -o /tmp/checksums.txt \
+ && (cd /tmp && grep "obsidian-headless-syncer_${TAG}_linux_${ARCH}.tar.gz" checksums.txt | sed "s/obsidian-headless-syncer_${TAG}_linux_${ARCH}.tar.gz/syncer.tar.gz/" | sha256sum -c -) \
  && mkdir -p /tmp/syncer-unpack \
  && tar -xzf /tmp/syncer.tar.gz -C /tmp/syncer-unpack \
  && BIN_PATH="$(find /tmp/syncer-unpack -type f -name obsidian-headless-syncer | head -n1)" \
  && test -n "${BIN_PATH}" \
  && install -m 0755 "${BIN_PATH}" /usr/local/bin/obsidian-headless-syncer \
  && /usr/local/bin/obsidian-headless-syncer version \
- && rm -rf /tmp/syncer.tar.gz /tmp/syncer-unpack /tmp/latest-release.json
+ && rm -rf /tmp/syncer.tar.gz /tmp/checksums.txt /tmp/syncer-unpack /tmp/latest-release.json
 
 COPY entrypoint.sh /usr/local/bin/entrypoint.sh
 RUN chmod +x /usr/local/bin/entrypoint.sh
 
 WORKDIR /app
 RUN mkdir -p /app/livesync/data /opt/data /opt/data/vault /opt/data/cron \
- && chmod -R 0777 /app/livesync /opt/data
+ && chmod 0750 /app/livesync /app/livesync/data /opt/data /opt/data/vault /opt/data/cron
 
 ENV LIVESYNC_VAULT_DIR=/opt/data/vault \
     LIVESYNC_DB_PATH=/app/livesync/data/metadata.db \
