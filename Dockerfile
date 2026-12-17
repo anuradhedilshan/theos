@@ -4,7 +4,7 @@ USER root
 ARG TARGETARCH
 ARG SYNCER_VERSION=latest
 
-RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl tar && rm -rf /var/lib/apt/lists/*
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl tar rclone && rm -rf /var/lib/apt/lists/*
 
 # Invalidates Docker cache automatically whenever a new GitHub Release is published
 ADD https://api.github.com/repos/anuradhedilshan/obsidian-livesync-headless/releases/latest /tmp/latest-release.json

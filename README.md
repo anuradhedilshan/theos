@@ -32,3 +32,22 @@ docker compose up -d --build
 ## How It Works
 - `obsidian-headless-syncer daemon` listens on `0.0.0.0:$PORT` (`42617`), syncs `/opt/data/vault` with S3/R2, serves `/obsidian/` + `/mcp` + `/oauth/*`, and reverse-proxies `/*` to the **Hermes Gateway Webapp** (`127.0.0.1:9120`).
 - `hermes gateway run` serves the new Webapp directly (`webapp.enabled: true` in `/opt/data/config.yaml`) and connects to `obsidian_syncer` MCP over `stdio`.
+
+## Heroku Deployment (Lowest Cost: 1× Basic `web` Dyno + R2 Persistence)
+
+On Heroku, a single **Basic `web` dyno ($7/mo)** stays awake 24/7 and runs both `obsidian-headless-syncer` and `hermes`. When `HERMES_R2_BACKUP_ENABLED=true` (enabled by default in `heroku.yml`), `entrypoint.sh` automatically restores `/opt/data` from Cloudflare R2 on boot, backs it up every 5 minutes, and flushes on `SIGTERM` (surviving Heroku's 24h dyno restarts without data loss).
+
+```bash
+heroku create your-app-name
+heroku stack:set container -a your-app-name
+heroku ps:type web=basic -a your-app-name
+
+heroku config:set -a your-app-name \
+  LIVESYNC_SETUP_URI='obsidian://setuplivesync?settings=...' \
+  LIVESYNC_MCP_AUTH_TOKEN='your-strong-password' \
+  OPENROUTER_API_KEY='sk-or-...'
+
+git push heroku main
+```
+
+By default, Hermes state is stored under `_hermes_state/hermes` in the same R2 bucket decoded from `LIVESYNC_SETUP_URI` (or `LIVESYNC_S3_*`). You can override with `HERMES_R2_BUCKET`, `HERMES_R2_ENDPOINT`, `HERMES_R2_ACCESS_KEY`, and `HERMES_R2_SECRET_KEY`.
