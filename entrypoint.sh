@@ -70,15 +70,20 @@ R2_EXCLUDES=(
   --exclude ".local/**"
 )
 
+R2_DEST="r2:${R2_BUCKET}"
+if [ -n "${R2_PREFIX}" ]; then
+  R2_DEST="r2:${R2_BUCKET}/${R2_PREFIX#/}"
+fi
+
 backup_hermes_to_r2() {
   if [ "${R2_READY}" = "true" ]; then
-    rclone sync "${HERMES_HOME}" "r2:${R2_BUCKET}/${R2_PREFIX}/hermes" "${R2_EXCLUDES[@]}" --fast-list --quiet || true
+    rclone sync "${HERMES_HOME}" "${R2_DEST}" "${R2_EXCLUDES[@]}" --fast-list --quiet || true
   fi
 }
 
 if [ "${R2_READY}" = "true" ]; then
-  echo "[entrypoint] Restoring Hermes state from r2:${R2_BUCKET}/${R2_PREFIX}/hermes..."
-  rclone copy "r2:${R2_BUCKET}/${R2_PREFIX}/hermes" "${HERMES_HOME}" "${R2_EXCLUDES[@]}" --fast-list --quiet || true
+  echo "[entrypoint] Restoring Hermes state from ${R2_DEST}..."
+  rclone copy "${R2_DEST}" "${HERMES_HOME}" "${R2_EXCLUDES[@]}" --fast-list --quiet || true
 fi
 
 chown -R 10000:10000 "${HERMES_HOME}" 2>/dev/null || true
@@ -173,7 +178,7 @@ if [ "${R2_READY}" = "true" ] && [ "${R2_BACKUP_INTERVAL}" -gt 0 ] 2>/dev/null; 
     done
   ) &
   BACKUP_PID=$!
-  echo "[entrypoint] R2 state backup enabled (every ${R2_BACKUP_INTERVAL}s -> r2:${R2_BUCKET}/${R2_PREFIX}/hermes)."
+  echo "[entrypoint] R2 state backup enabled (every ${R2_BACKUP_INTERVAL}s -> ${R2_DEST})."
 fi
 
 echo "[entrypoint] Starting hermes (${HERMES_CMD})..."

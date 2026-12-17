@@ -54,4 +54,4 @@ heroku config:set -a your-app-name \
 git push heroku main
 ```
 
-Hermes state is stored only in your dedicated secondary R2 bucket (`HERMES_R2_BUCKET` under `HERMES_R2_PREFIX/hermes`), completely separate from your Obsidian LiveSync bucket.
+Hermes state is stored only in your dedicated secondary R2 bucket (`HERMES_R2_BUCKET` under `HERMES_R2_PREFIX/`, default `hermes-state/`), completely separate from your Obsidian LiveSync bucket.
