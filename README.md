@@ -45,9 +45,13 @@ heroku ps:type web=basic -a your-app-name
 heroku config:set -a your-app-name \
   LIVESYNC_SETUP_URI='obsidian://setuplivesync?settings=...' \
   LIVESYNC_MCP_AUTH_TOKEN='your-strong-password' \
-  OPENROUTER_API_KEY='sk-or-...'
+  OPENROUTER_API_KEY='sk-or-...' \
+  HERMES_R2_BUCKET='your-hermes-bucket' \
+  HERMES_R2_ENDPOINT='https://<account-id>.r2.cloudflarestorage.com' \
+  HERMES_R2_ACCESS_KEY='...' \
+  HERMES_R2_SECRET_KEY='...'
 
 git push heroku main
 ```
 
-By default, Hermes state is stored under `_hermes_state/hermes` in the same R2 bucket decoded from `LIVESYNC_SETUP_URI` (or `LIVESYNC_S3_*`). You can override with `HERMES_R2_BUCKET`, `HERMES_R2_ENDPOINT`, `HERMES_R2_ACCESS_KEY`, and `HERMES_R2_SECRET_KEY`.
+Hermes state is stored only in your dedicated secondary R2 bucket (`HERMES_R2_BUCKET` under `HERMES_R2_PREFIX/hermes`), completely separate from your Obsidian LiveSync bucket.

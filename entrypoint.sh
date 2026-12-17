@@ -35,23 +35,14 @@ if [ -n "${LIVESYNC_SETUP_URI:-}" ] && [ ! -s "${SYNCER_CONFIG}" ]; then
   fi
 fi
 
-# Cloudflare R2 state backup/restore for Hermes (/opt/data excluding /opt/data/vault)
-yaml_s3_val() {
-  awk -v k="$1" '
-    /^s3:/ { in_s3=1; next }
-    /^[^ ]/ { in_s3=0 }
-    in_s3 && $1 == k":" {
-      sub(/^[^:]+:[[:space:]]*/, ""); gsub(/^["'\'']|["'\'']$/, ""); print; exit
-    }
-  ' "${SYNCER_CONFIG}" 2>/dev/null || true
-}
-
+# Cloudflare R2 secondary storage backup/restore for Hermes (/opt/data excluding /opt/data/vault)
+# Always uses dedicated HERMES_R2_* credentials (never falls back to the Obsidian LiveSync bucket).
 R2_BACKUP_ENABLED="${HERMES_R2_BACKUP_ENABLED:-true}"
-R2_ENDPOINT="${HERMES_R2_ENDPOINT:-${LIVESYNC_S3_ENDPOINT:-$(yaml_s3_val endpoint)}}"
-R2_BUCKET="${HERMES_R2_BUCKET:-${LIVESYNC_S3_BUCKET:-$(yaml_s3_val bucket)}}"
-R2_ACCESS_KEY="${HERMES_R2_ACCESS_KEY:-${LIVESYNC_S3_ACCESS_KEY:-$(yaml_s3_val access_key)}}"
-R2_SECRET_KEY="${HERMES_R2_SECRET_KEY:-${LIVESYNC_S3_SECRET_KEY:-$(yaml_s3_val secret_key)}}"
-R2_PREFIX="${HERMES_R2_PREFIX:-_hermes_state}"
+R2_ENDPOINT="${HERMES_R2_ENDPOINT:-}"
+R2_BUCKET="${HERMES_R2_BUCKET:-}"
+R2_ACCESS_KEY="${HERMES_R2_ACCESS_KEY:-}"
+R2_SECRET_KEY="${HERMES_R2_SECRET_KEY:-}"
+R2_PREFIX="${HERMES_R2_PREFIX:-hermes-state}"
 R2_BACKUP_INTERVAL="${HERMES_R2_BACKUP_INTERVAL:-300}"
 R2_READY="false"
 
@@ -63,6 +54,8 @@ if [ "${R2_BACKUP_ENABLED}" = "true" ] && [ -n "${R2_ENDPOINT}" ] && [ -n "${R2_
   export RCLONE_CONFIG_R2_ENDPOINT="${R2_ENDPOINT}"
   export RCLONE_CONFIG_R2_ACL="private"
   R2_READY="true"
+elif [ "${R2_BACKUP_ENABLED}" = "true" ]; then
+  echo "[entrypoint] HERMES_R2_BUCKET/ENDPOINT/ACCESS_KEY/SECRET_KEY not set; skipping Hermes R2 backup."
 fi
 
 R2_EXCLUDES=(
