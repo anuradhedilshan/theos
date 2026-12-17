@@ -39,13 +39,19 @@ if [ -n "${LIVESYNC_SETUP_URI:-}" ]; then
     if [ -n "${LIVESYNC_URI_PASSPHRASE:-}" ]; then
       setup_args+=(--uri-passphrase "${LIVESYNC_URI_PASSPHRASE}")
     fi
-    if ! obsidian-headless-syncer setup "${setup_args[@]}" "${LIVESYNC_SETUP_URI}"; then
+    if ! LIVESYNC_SETUP_URI="" obsidian-headless-syncer setup "${setup_args[@]}" "${LIVESYNC_SETUP_URI}"; then
       log_error "Failed to decode LIVESYNC_SETUP_URI (wrong LIVESYNC_URI_PASSPHRASE, or a 7-day Time-bound Setup URI has expired)."
       log_warn "Export a fresh Setup URI (use 'Compatible (no time limit)' for long-lived env vars) or configure LIVESYNC_S3_* directly."
     else
       log_info "Imported Setup URI into ${SYNCER_CONFIG}."
     fi
   fi
+fi
+
+# Once config.yaml exists, unset LIVESYNC_SETUP_URI so daemon uses the saved config.yaml
+# and won't fail on future restarts after a 7-day Time-bound Setup URI expires.
+if [ -s "${SYNCER_CONFIG}" ]; then
+  unset LIVESYNC_SETUP_URI LIVESYNC_URI_PASSPHRASE
 fi
 
 # Cloudflare R2 secondary storage backup/restore for Hermes (/opt/data excluding /opt/data/vault)
