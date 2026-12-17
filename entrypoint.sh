@@ -15,23 +15,36 @@ SYNCER_CONFIG="${LIVESYNC_CONFIG_PATH:-/app/livesync/data/config.yaml}"
 VAULT_DIR="${LIVESYNC_VAULT_DIR:-/opt/data/vault}"
 DB_PATH="${LIVESYNC_DB_PATH:-/app/livesync/data/metadata.db}"
 
+log_info()  { echo "[entrypoint] INFO  $(date -u +%Y-%m-%dT%H:%M:%SZ) $*"; }
+log_warn()  { echo "[entrypoint] WARN  $(date -u +%Y-%m-%dT%H:%M:%SZ) $*" >&2; }
+log_error() { echo "[entrypoint] ERROR $(date -u +%Y-%m-%dT%H:%M:%SZ) $*" >&2; }
+
 # Shared default auth for both Hermes Webapp (user: admin) and Obsidian /obsidian/ + /mcp
 ADMIN_USER="${HERMES_ADMIN_USER:-admin}"
 ADMIN_PASS="${LIVESYNC_MCP_AUTH_TOKEN:-${HERMES_ADMIN_PASS:-changeme}}"
 export LIVESYNC_MCP_AUTH_TOKEN="${ADMIN_PASS}"
 if [ "${ADMIN_PASS}" = "changeme" ]; then
-  echo "[entrypoint] WARNING: Using default password 'changeme' (user=${ADMIN_USER}). Set LIVESYNC_MCP_AUTH_TOKEN in production."
+  log_warn "Using default password 'changeme' (user=${ADMIN_USER}). Set LIVESYNC_MCP_AUTH_TOKEN in production."
 fi
 
 mkdir -p "${VAULT_DIR}" "$(dirname "${DB_PATH}")" "$(dirname "${SYNCER_CONFIG}")" \
   "${HERMES_HOME}" "${HERMES_HOME}/cron" "${HERMES_HOME}/sessions" "${HERMES_HOME}/memories" "${HERMES_HOME}/logs"
 
-if [ -n "${LIVESYNC_SETUP_URI:-}" ] && [ ! -s "${SYNCER_CONFIG}" ]; then
-  echo "[entrypoint] Importing LIVESYNC_SETUP_URI into ${SYNCER_CONFIG}..."
-  if [ -n "${LIVESYNC_URI_PASSPHRASE:-}" ]; then
-    obsidian-headless-syncer setup --config "${SYNCER_CONFIG}" --vault "${VAULT_DIR}" --db "${DB_PATH}" --uri-passphrase "${LIVESYNC_URI_PASSPHRASE}" "${LIVESYNC_SETUP_URI}" || true
+if [ -n "${LIVESYNC_SETUP_URI:-}" ]; then
+  if [ -s "${SYNCER_CONFIG}" ]; then
+    log_info "Existing LiveSync config found at ${SYNCER_CONFIG}; skipping LIVESYNC_SETUP_URI import."
   else
-    obsidian-headless-syncer setup --config "${SYNCER_CONFIG}" --vault "${VAULT_DIR}" --db "${DB_PATH}" "${LIVESYNC_SETUP_URI}" || true
+    log_info "Importing LIVESYNC_SETUP_URI into ${SYNCER_CONFIG}..."
+    setup_args=(--config "${SYNCER_CONFIG}" --vault "${VAULT_DIR}" --db "${DB_PATH}")
+    if [ -n "${LIVESYNC_URI_PASSPHRASE:-}" ]; then
+      setup_args+=(--uri-passphrase "${LIVESYNC_URI_PASSPHRASE}")
+    fi
+    if ! obsidian-headless-syncer setup "${setup_args[@]}" "${LIVESYNC_SETUP_URI}"; then
+      log_error "Failed to decode LIVESYNC_SETUP_URI (wrong LIVESYNC_URI_PASSPHRASE, or a 7-day Time-bound Setup URI has expired)."
+      log_warn "Export a fresh Setup URI (use 'Compatible (no time limit)' for long-lived env vars) or configure LIVESYNC_S3_* directly."
+    else
+      log_info "Imported Setup URI into ${SYNCER_CONFIG}."
+    fi
   fi
 fi
 
@@ -56,7 +69,7 @@ if [ "${R2_BACKUP_ENABLED}" = "true" ] && [ -n "${R2_ENDPOINT}" ] && [ -n "${R2_
   export RCLONE_CONFIG_R2_NO_CHECK_BUCKET="true"
   R2_READY="true"
 elif [ "${R2_BACKUP_ENABLED}" = "true" ]; then
-  echo "[entrypoint] HERMES_R2_BUCKET/ENDPOINT/ACCESS_KEY/SECRET_KEY not set; skipping Hermes R2 backup."
+  log_warn "HERMES_R2_BUCKET/ENDPOINT/ACCESS_KEY/SECRET_KEY not set; skipping Hermes R2 backup."
 fi
 
 R2_EXCLUDES=(
@@ -77,13 +90,17 @@ fi
 
 backup_hermes_to_r2() {
   if [ "${R2_READY}" = "true" ]; then
-    rclone sync "${HERMES_HOME}" "${R2_DEST}" "${R2_EXCLUDES[@]}" --fast-list --quiet || true
+    if ! rclone sync "${HERMES_HOME}" "${R2_DEST}" "${R2_EXCLUDES[@]}" --fast-list --quiet; then
+      log_warn "R2 backup sync to ${R2_DEST} failed."
+    fi
   fi
 }
 
 if [ "${R2_READY}" = "true" ]; then
-  echo "[entrypoint] Restoring Hermes state from ${R2_DEST}..."
-  rclone copy "${R2_DEST}" "${HERMES_HOME}" "${R2_EXCLUDES[@]}" --fast-list --quiet || true
+  log_info "Restoring Hermes state from ${R2_DEST}..."
+  if ! rclone copy "${R2_DEST}" "${HERMES_HOME}" "${R2_EXCLUDES[@]}" --fast-list --quiet; then
+    log_warn "R2 restore from ${R2_DEST} failed or bucket prefix is empty; starting with local state."
+  fi
 fi
 
 chown -R 10000:10000 "${HERMES_HOME}" 2>/dev/null || true
