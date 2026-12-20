@@ -1,57 +1,83 @@
-# theos
+# Theos VPS CLI
 
-Single-image Docker stack combining **[Hermes Agent](https://hermesagent.com/docs/user-guide/docker)** (`nousresearch/hermes-agent:latest`) with **[obsidian-livesync-headless](https://github.com/anuradhedilshan/obsidian-livesync-headless)** on a single HTTP port (`$PORT` / `42617`).
+Theos sets up Hermes Agent, Obsidian LiveSync, and Cloudflare R2 snapshots on an Ubuntu or Debian VPS running systemd. Copy or clone this repository onto the VPS and run the installer from its root with an administrator account.
 
-## Quick Start
-
-```bash
-export LIVESYNC_SETUP_URI='obsidian://setuplivesync?settings=...'
-export LIVESYNC_MCP_AUTH_TOKEN='your-strong-password'
-export OPENROUTER_API_KEY='sk-or-...'
-
-docker compose up -d --build
+```sh
+sudo ./install.sh
 ```
 
-## Endpoints & Credentials
+The installer creates the unprivileged `theos` account, enables its systemd user manager at boot, and opens the setup wizard.
 
-| Service | URL | Login |
-|---|---|---|
-| **Hermes Webapp (New UI)** | `http://localhost:42617/` | User: `admin`, Password: `$LIVESYNC_MCP_AUTH_TOKEN` (default `changeme`) |
-| **Obsidian Vault Board** | `http://localhost:42617/obsidian/` | Password: `$LIVESYNC_MCP_AUTH_TOKEN` (default `changeme`) |
-| **MCP + OAuth 2.1** | `http://localhost:42617/mcp` | Bearer / OAuth 2.1 PKCE |
-| **Health Check** | `http://localhost:42617/healthz` | Public |
+1. Complete the official Hermes onboarding and connect a model provider. Theos builds the Hermes Webapp and configures the gateway service.
+2. Import an Obsidian **Self-hosted LiveSync** Setup URI. Enter its passphrase if the URI requires one. Choose whether to enable the Vault Board and MCP.
+3. Enter the endpoint, bucket name, and credentials for a separate Cloudflare R2 backup bucket. Set the interval and retention or use the defaults.
 
-## Storage Layout
+To reopen the menu after setup, run `sudo -iu theos` and then `theos`. Use `theos setup` to resume the wizard. The installer's `--prepare-only` option installs the CLI, user, and systemd units without starting user services or opening the wizard.
 
-| Purpose | Host Volume | Container Path |
-|---|---|---|
-| **Hermes State & Config** | `./hermes-data` | `/opt/data` (`config.yaml`, `cron/`, `sessions/`, `memories/`) |
-| **Obsidian Plain Vault** | `./hermes-data/vault` | `/opt/data/vault` |
-| **Obsidian Config & DB** | `./livesync-data` | `/app/livesync/data` (`config.yaml`, `metadata.db`) |
+| Command | Action |
+| --- | --- |
+| `theos` | Open the interactive menu |
+| `theos config hermes` | Reopen the native Hermes wizard |
+| `theos install obsidian` | Install LiveSync and import a Setup URI |
+| `theos config r2` | Configure the backup bucket and timer |
+| `theos start`, `stop`, `restart`, `status`, `logs` | Manage services. Optionally pass `hermes`, `obsidian`, or `r2` |
+| `theos sync` | Run a vault sync |
+| `theos backup`, `backup list`, `backup verify`, `backup restore` | Manage Hermes snapshots |
+| `theos update`, `doctor` | Update client software or check services |
 
-## How It Works
-- `obsidian-headless-syncer daemon` listens on `0.0.0.0:$PORT` (`42617`), syncs `/opt/data/vault` with S3/R2, serves `/obsidian/` + `/mcp` + `/oauth/*`, and reverse-proxies `/*` to the **Hermes Gateway Webapp** (`127.0.0.1:9120`).
-- `hermes gateway run` serves the new Webapp directly (`webapp.enabled: true` in `/opt/data/config.yaml`) and connects to `obsidian_syncer` MCP over `stdio`.
+## Vault and network
 
-## Heroku Deployment (Lowest Cost: 1× Basic `web` Dyno + R2 Persistence)
+LiveSync keeps the default vault at `/home/theos/vault` and connects directly to your configured S3-compatible store. Enabling MCP serves the Vault Board at `/obsidian/` and MCP at `/mcp` on `127.0.0.1:42617`. Theos adds a local MCP entry in Hermes automatically. The syncer has no upstream proxy configured.
 
-On Heroku, a single **Basic `web` dyno ($7/mo)** stays awake 24/7 and runs both `obsidian-headless-syncer` and `hermes`. When `HERMES_R2_BACKUP_ENABLED=true` (enabled by default in `heroku.yml`), `entrypoint.sh` automatically restores `/opt/data` from Cloudflare R2 on boot, backs it up every 5 minutes, and flushes on `SIGTERM` (surviving Heroku's 24h dyno restarts without data loss).
+Hermes Webapp listens on `127.0.0.1:9120`. For local access from your computer, forward the ports over SSH.
 
-```bash
-heroku create your-app-name
-heroku stack:set container -a your-app-name
-heroku ps:type web=basic -a your-app-name
-
-heroku config:set -a your-app-name \
-  LIVESYNC_SETUP_URI='obsidian://setuplivesync?settings=...' \
-  LIVESYNC_MCP_AUTH_TOKEN='your-strong-password' \
-  OPENROUTER_API_KEY='sk-or-...' \
-  HERMES_R2_BUCKET='your-hermes-bucket' \
-  HERMES_R2_ENDPOINT='https://<account-id>.r2.cloudflarestorage.com' \
-  HERMES_R2_ACCESS_KEY='...' \
-  HERMES_R2_SECRET_KEY='...'
-
-git push heroku main
+```sh
+ssh -L 9120:127.0.0.1:9120 -L 42617:127.0.0.1:42617 your-user@your-vps
 ```
 
-Hermes state is stored only in your dedicated secondary R2 bucket (`HERMES_R2_BUCKET` under `HERMES_R2_PREFIX/`, default `hermes-state/`), completely separate from your Obsidian LiveSync bucket.
+Run `hermes webapp --no-open` on the VPS as `theos` to get a one-use Hermes sign-in link. Open `http://localhost:42617/obsidian/` for the Vault Board and use the token saved under `mcp.auth_token` in `~/.config/theos/livesync.yaml`.
+
+### Separate HTTPS proxy
+
+For public HTTPS access, point two DNS names to your VPS and enter their HTTPS origins in the wizard. Complete Hermes's Nous Portal registration. The Obsidian origin becomes its OAuth issuer. Configure a proxy on the VPS to forward to the loopback ports. The default Hermes proxy trust list includes loopback when an HTTPS origin is configured.
+
+For example, a Caddy proxy running on the same VPS can use this Caddyfile. Replace the example names with your own.
+
+```caddyfile
+hermes.example.com {
+    reverse_proxy 127.0.0.1:9120
+}
+
+notes.example.com {
+    reverse_proxy 127.0.0.1:42617
+}
+```
+
+Preserve the incoming paths and forward WebSockets for Hermes if you use another proxy. Hermes still reaches Obsidian MCP over loopback.
+
+## Storage and migration
+
+| Data | Location on the VPS |
+| --- | --- |
+| Hermes config, sessions, and secrets | `/home/theos/.hermes/` |
+| LiveSync config and metadata database | `/home/theos/.config/theos/` |
+| Default vault | `/home/theos/vault/` |
+| R2 backup configuration and credentials | `/home/theos/.config/theos/r2.json` |
+
+Moving from Docker or Heroku is a fresh native install. Keep a copy of the old data before switching. Import the existing Setup URI to rebuild the VPS vault from its LiveSync bucket. If you migrate Hermes profiles or keys, use Hermes's own backup and import workflow. Reconfigure the LiveSync MCP entry with `theos config obsidian` after importing Hermes configuration.
+
+## Backups
+
+Use a separate R2 bucket with bucket-scoped read/write access. Automatic snapshots default to every five minutes, with seven days of retention. Snapshot names include a timestamp and a SHA-256 digest. Retention deletes recognized expired snapshots only within `theos/v1/`. Older Heroku backups use a different format and prefix.
+
+Snapshots include Hermes configuration with credential fields filtered, selected user data directories, consistent SQLite copies, and non-secret schedule settings. They exclude the Obsidian vault and configuration, `.env` files, and known credential files. Freeform notes, skills and conversations are backed up as user data and may contain sensitive text. Use a private bucket. Restore verifies the archive, pauses the gateway, preserves the previous local files in a recovery directory, and leaves provider keys in the local Hermes environment. Close other Hermes sessions before restoring.
+
+## Package access
+
+Use `theos apt install ffmpeg` from the dedicated account. The VPS administrator controls the exact package names in `/etc/theos/allowed-packages`. The root-owned helper accepts those names from the configured apt repositories. The account has no general sudo access.
+
+## Verify the installation
+
+Run `theos doctor` and `theos status` as `theos`. If you enabled R2 backups, run `theos backup` to take an initial snapshot and `theos backup verify` to check it. Use `theos logs obsidian` or `theos logs r2` to diagnose a service failure.
+
+The included tests use simulated storage. Run `python3 -B tests/snapshots.py` with Python, PyYAML, and rclone installed. After installing the LiveSync binary with Theos, run `python3 -B tests/livesync.py` as the same user to test its HTTP routes and an authenticated sync.

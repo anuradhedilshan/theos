@@ -1,0 +1,14 @@
+[Unit]
+Description=Theos Obsidian LiveSync
+ConditionPathExists=%h/.config/theos/livesync.yaml
+
+[Service]
+ExecStart=%h/.local/bin/obsidian-headless-syncer daemon --config %h/.config/theos/livesync.yaml --mcp-proxy-upstream=
+UnsetEnvironment=LIVESYNC_MCP_PROXY_UPSTREAM
+Restart=on-failure
+RestartSec=10s
+UMask=0077
+NoNewPrivileges=yes
+
+[Install]
+WantedBy=default.target

@@ -1,0 +1,27 @@
+#!/usr/bin/python3 -I
+"""Allow exact, administrator-approved package names from configured Ubuntu/Debian repositories."""
+import os
+import re
+import subprocess
+import sys
+from pathlib import Path
+
+ENV = {"HOME": "/root", "PATH": "/usr/sbin:/usr/bin:/sbin:/bin",
+       "DEBIAN_FRONTEND": "noninteractive", "LC_ALL": "C"}
+
+if __name__ == "__main__":
+    os.chdir("/")
+    if os.getuid() != 0:
+        sys.exit("Use theos apt install PACKAGE.")
+    names = sys.argv[1:]
+    approved = set(Path("/etc/theos/allowed-packages").read_text().splitlines())
+    if not names or any(not re.fullmatch(r"[a-z0-9][a-z0-9.+-]+", name)
+                        or name.endswith(("-", "+")) or name not in approved for name in names):
+        sys.exit("Only exact names in /etc/theos/allowed-packages are allowed.")
+    for name in names:
+        metadata = subprocess.check_output(
+            ["/usr/bin/apt-cache", "show", "--no-all-versions", name], env=ENV, text=True)
+        if "Package: " + name not in metadata.splitlines():
+            sys.exit(f"No exact package candidate for {name}.")
+    os.execve("/usr/bin/apt-get",
+              ["apt-get", "--no-remove", "--no-install-recommends", "-y", "install", *names], ENV)

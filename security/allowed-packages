@@ -1,0 +1,6 @@
+# Managed by the VPS administrator. One exact package name per line.
+ffmpeg
+jq
+poppler-utils
+ripgrep
+unzip

@@ -1,0 +1,9 @@
+[Unit]
+Description=Back up Hermes to Cloudflare R2
+ConditionPathExists=%h/.config/theos/r2.json
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/theos backup
+UMask=0077
+NoNewPrivileges=yes

@@ -1,0 +1,108 @@
+#!/bin/bash
+set -euo pipefail
+umask 077
+cli=$(realpath "$0")
+lib=$(dirname "$cli")
+if [[ ! -f $lib/cli.sh ]]; then lib=$(dirname "$lib")/lib; fi
+conf=$HOME/.config/theos
+live=$conf/livesync.yaml
+syncer=$HOME/.local/bin/obsidian-headless-syncer
+export PATH="$HOME/.local/bin:$PATH"
+export HERMES_HOME="$HOME/.hermes"
+export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$UID}"
+export DBUS_SESSION_BUS_ADDRESS="${DBUS_SESSION_BUS_ADDRESS:-unix:path=$XDG_RUNTIME_DIR/bus}"
+export PYTHONDONTWRITEBYTECODE=1
+source "$lib/cli.sh"
+
+usage() {
+    cat <<'HELP'
+Theos VPS management
+  theos                                 Interactive menu
+  theos setup                           Guided installation and setup
+  theos install|config COMPONENT        hermes, obsidian or r2
+  theos start|stop|restart|status|logs [COMPONENT]
+  theos sync                            Sync the Obsidian vault
+  theos backup [list|verify|restore] [SNAPSHOT]
+  theos update [hermes|obsidian|gum]
+  theos doctor
+  theos apt install PACKAGE...
+HELP
+}
+install_obsidian() {
+    if [[ ! -x $syncer ]]; then release anuradhedilshan/obsidian-livesync-headless obsidian-headless-syncer; fi
+    configure_obsidian
+}
+setup() {
+    if ! command -v gum >/dev/null; then "$cli" update gum || echo "Using basic terminal prompts." >&2; fi
+    install_hermes
+    if confirm "Set up Obsidian LiveSync?"; then install_obsidian; fi
+    if confirm "Set up automatic Hermes backups?"; then configure_r2; fi
+    echo "Setup complete. Run theos doctor to check services."
+}
+update() {
+    case ${1:-all} in
+        hermes) hermes update ;;
+        obsidian)
+            release anuradhedilshan/obsidian-livesync-headless obsidian-headless-syncer
+            if [[ -s $live ]]; then ctl try-restart theos-obsidian.service; fi ;;
+        gum) release charmbracelet/gum gum ;;
+        all)
+            if command -v hermes >/dev/null; then update hermes; fi
+            if [[ -x $syncer ]]; then update obsidian; fi
+            update gum ;;
+        *) die "Choose hermes, obsidian or gum." ;;
+    esac
+}
+menu() {
+    local choice action component
+    local -a args
+    while choice=$(choose "Install and setup" "Configure Hermes" "Configure Obsidian" \
+                           "Configure R2" "Manage services" "Sync vault" "Backup and restore" \
+                           Status Logs Update Doctor Exit); do
+        case $choice in
+            "Install and setup") args=(setup) ;;
+            "Configure Hermes") args=(config hermes) ;;
+            "Configure Obsidian") args=(install obsidian) ;;
+            "Configure R2") args=(config r2) ;;
+            "Manage services")
+                component=$(choose all hermes obsidian r2) || continue
+                action=$(choose start stop restart) || continue
+                args=("$action" "$component") ;;
+            "Sync vault") args=(sync) ;;
+            "Backup and restore")
+                action=$(choose save list verify restore) || continue
+                args=(backup "$action") ;;
+            Exit) break ;;
+            *) args=("${choice,,}") ;;
+        esac
+        "$cli" "${args[@]}" || echo "Operation stopped." >&2
+    done
+}
+case ${1:-} in help|--help|-h) usage; exit 0;; esac
+(( EUID != 0 )) || die "Run as the dedicated user with sudo -iu theos."
+mkdir -p "$conf" "$HOME/.local/bin"
+chmod 700 "$conf"
+cd "$HOME"
+case ${1:-} in
+    "") menu ;;
+    setup) setup ;;
+    install|config)
+        case "$1 ${2:-}" in
+            "install hermes") install_hermes ;;
+            "config hermes") hermes setup; configure_hermes ;;
+            "install obsidian") install_obsidian ;;
+            "config obsidian") configure_obsidian ;;
+            *" r2") configure_r2 ;;
+            *) die "Choose hermes, obsidian or r2." ;;
+        esac ;;
+    start|stop|restart|status|logs) services "$@" ;;
+    sync) sync_vault ;;
+    backup) shift; backup "$@" ;;
+    update) shift; update "$@" ;;
+    doctor) doctor ;;
+    apt)
+        [[ ${2:-} == install && $# -gt 2 ]] || die "Use theos apt install PACKAGE..."
+        shift 2
+        exec /usr/bin/sudo -n /usr/local/lib/theos/apt-install "$@" ;;
+    *) usage; exit 2 ;;
+esac

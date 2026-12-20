@@ -1,0 +1,10 @@
+[Unit]
+Description=Schedule Theos R2 backups
+
+[Timer]
+OnActiveSec=5min
+OnUnitInactiveSec=5min
+AccuracySec=10s
+
+[Install]
+WantedBy=timers.target
