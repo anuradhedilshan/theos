@@ -1,6 +1,7 @@
 #!/usr/bin/python3
 """Exercise the released syncer's loopback listener with a simulated S3 bucket."""
 import json
+import os
 import socket
 import subprocess
 import tempfile
@@ -10,6 +11,9 @@ import urllib.error
 import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+
+CLI = Path(__file__).resolve().parents[1] / "bin/theos"
+
 
 class S3(BaseHTTPRequestHandler):
     def do_HEAD(self):
@@ -35,7 +39,9 @@ with tempfile.TemporaryDirectory() as temp, ThreadingHTTPServer(("127.0.0.1", 0)
         sock.bind(("127.0.0.1", 0))
         addr = "127.0.0.1:" + str(sock.getsockname()[1])
     root = Path(temp)
-    conf = root / "live.yaml"
+    env = dict(os.environ, HOME=temp)
+    conf = root / ".config/theos/livesync.yaml"
+    conf.parent.mkdir(parents=True)
     conf.write_text(json.dumps({
         "vault_dir": str(root / "vault"), "db_path": str(root / "meta.db"),
         "s3": {"bucket": "local-vault", "endpoint": f"http://127.0.0.1:{s3.server_port}",
@@ -46,10 +52,19 @@ with tempfile.TemporaryDirectory() as temp, ThreadingHTTPServer(("127.0.0.1", 0)
                 "proxy_upstream": "http://127.0.0.1:1"},
     }))
     binary = Path.home() / ".local/bin/obsidian-headless-syncer"
+    local_bin = root / ".local/bin"
+    local_bin.mkdir(parents=True)
+    (local_bin / binary.name).symlink_to(binary)
+    # Keep the test independent of services running under the actual login account.
+    (local_bin / "systemctl").symlink_to("/usr/bin/false")
+    def cli(*args):
+        return subprocess.check_output([CLI, *args], env=env, timeout=10, text=True)
+
     subprocess.run([binary, "config", "validate", "--config", conf], check=True, timeout=20)
+    assert "Start LiveSync" in cli("status", "obsidian")
     with (root / "sync.log").open("w+") as log:
-        daemon = subprocess.Popen([binary, "daemon", "--config", conf, "--mcp-proxy-upstream="],
-                                  stdout=log, stderr=log)
+        launch = [CLI, "run", "obsidian"]
+        daemon = subprocess.Popen(launch, env=env, stdout=log, stderr=log)
         def call(path, method="GET", token=None):
             headers = {"Authorization": f"Bearer {token}"} if token else {}
             request = urllib.request.Request(f"http://{addr}{path}", method=method, headers=headers)
@@ -71,10 +86,17 @@ with tempfile.TemporaryDirectory() as temp, ThreadingHTTPServer(("127.0.0.1", 0)
             assert call("/obsidian/")[0] == 200
             assert call("/no-proxy")[0] == 404
             assert call("/obsidian/api/sync", "POST")[0] == 401
+            duplicate = subprocess.run(launch, env=env, capture_output=True, timeout=5)
+            assert duplicate.returncode != 0 and b"already running" in duplicate.stderr
+            report = cli("status", "obsidian")
+            assert "Foreground sync" in report and "pending" in report and "conflicts" in report
+            assert "unit-test-vault-token" not in report
+            assert "Sync complete" in cli("sync")
             status, data = call("/obsidian/api/sync", "POST", "unit-test-vault-token")
             assert status == 200 and json.loads(data)["ok"], (status, data)
         finally:
             daemon.terminate()
             daemon.wait(timeout=10)
+        assert "Start LiveSync" in cli("status", "obsidian")
         s3.shutdown()
 print("LiveSync release, loopback HTTP, proxy override, authenticated sync passed.")

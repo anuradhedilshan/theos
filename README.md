@@ -6,7 +6,7 @@ Theos sets up Hermes Agent, Obsidian LiveSync, and Cloudflare R2 snapshots on an
 sudo ./install.sh
 ```
 
-The account menu shows each username and home directory. When you run the installer with sudo, it lists your existing account first if eligible. Choose it to reuse your account, choose the dedicated `theos` option, or enter another existing username. To skip the menu, pass the username directly:
+The account menu shows each username, home directory and any saved Hermes, LiveSync or R2 configuration it detects. When you run the installer with sudo, it lists your existing account first if eligible. Choose it to reuse your account, choose the dedicated `theos` option, or enter another existing username. You can also pass the username directly.
 
 ```sh
 sudo ./install.sh --user ubuntu
@@ -22,19 +22,27 @@ For an Obsidian-only setup, skip Hermes and R2 backups. You can add Hermes later
 
 If Hermes already runs under the selected account, Theos keeps the running gateway. Use `theos status hermes` to check it. Obsidian setup can update the local Hermes MCP configuration. Restart Hermes when you want to apply that change to the running gateway.
 
-Run `theos` from the selected account to open the menu, or `theos setup` to resume the wizard. To switch from an administrator shell, use `sudo -iu theos` or substitute the username you selected.
+Run `theos` from the selected account to see service status and open the menu. Choose a component to configure it or run an action. Select **Back** to return. Use the arrow keys and Enter with Gum or type a number at the basic terminal prompt. Run `theos setup` to repeat the wizard. To switch from an administrator shell, use `sudo -iu theos` or substitute the username you selected.
 
-For a Docker test container without systemd as PID 1, run `./install.sh --prepare-only` as root in an interactive terminal. Choose the account from the same menu. This installs the CLI and unit files without opening the wizard or starting services.
+The wizard lets you correct invalid ports, HTTPS origins, R2 bucket names and backup intervals in place. Enter `-` to clear a saved HTTPS origin. If importing a LiveSync Setup URI fails, you can retry with a new URI and passphrase.
 
-### Test only Obsidian setup in Docker
+## Manual mode in Docker
 
-From the selected non-root account in the container, run:
+For a Docker test container without systemd as PID 1, run `./install.sh --prepare-only` as root in an interactive terminal. Choose the account from the same menu. This installs the CLI and unit files without opening the wizard or starting services. Running `theos` as that account hides service management and journal logs. Guided setup saves the LiveSync and R2 settings for manual use.
+
+To test only Obsidian setup, run this as the selected non-root account.
 
 ```sh
 theos install obsidian --no-start
 ```
 
-Paste a **Self-hosted LiveSync** Setup URI and follow the prompts. The CLI trims whitespace around the URI and keeps spaces in the passphrase. The command verifies the storage connection and saves `~/.config/theos/livesync.yaml`. It leaves services and Hermes configuration alone. To run the syncer manually, copy the foreground command printed at the end. Use `theos config obsidian --no-start` to repeat the wizard with the syncer already installed.
+Paste a **Self-hosted LiveSync** Setup URI and follow the prompts. The CLI trims whitespace around the URI and keeps spaces in the passphrase. The command verifies the storage connection and saves `~/.config/theos/livesync.yaml`. It leaves services and Hermes configuration alone. Use `theos config obsidian --no-start` to repeat the wizard with the syncer already installed.
+
+When you're ready to sync files, run `theos run obsidian`. This connects to the configured vault and keeps syncing until you press Ctrl+C. In a second terminal under the same account, run `theos status obsidian`. With MCP enabled, it shows active files, pending changes, conflicts and the last pull and push. Use `theos sync` to request a cycle. With MCP disabled, stop the foreground process before running a one-time sync.
+
+For manual Hermes backups, run `theos config r2 --no-start` to check bucket access and save settings. Run `theos backup` when you want a snapshot. The interval takes effect when you configure the timer on a systemd host.
+
+## CLI commands
 
 | Command | Action |
 | --- | --- |
@@ -44,6 +52,10 @@ Paste a **Self-hosted LiveSync** Setup URI and follow the prompts. The CLI trims
 | `theos install obsidian` | Install LiveSync and import a Setup URI |
 | `theos config r2` | Configure the backup bucket and timer |
 | `theos start`, `stop`, `restart`, `status`, `logs` | Manage services. Optionally pass `hermes`, `obsidian`, or `r2` |
+| `theos logs obsidian --follow` | Watch new journal entries for the syncer |
+| `theos run obsidian` | Run continuous sync in the foreground |
+| `theos status obsidian` | Show the vault path, enabled endpoints and available sync statistics |
+| `theos status r2` | Show the backup bucket, retention and timer status |
 | `theos sync` | Run a vault sync |
 | `theos backup`, `backup list`, `backup verify`, `backup restore` | Manage Hermes snapshots |
 | `theos update`, `doctor` | Update client software or check services |
@@ -114,4 +126,4 @@ sudo -iu agent
 theos status
 ```
 
-The included tests use simulated storage. Run `python3 -B tests/snapshots.py` with Python, PyYAML, and rclone installed. After installing the LiveSync binary with Theos, run `python3 -B tests/livesync.py` as the same user to test its HTTP routes and an authenticated sync.
+Run `bash tests/cli.sh` as a non-root user to check input validation, setup order and service output with a simulated user manager. The storage tests use local test data. Run `python3 -B tests/snapshots.py` with Python, PyYAML, and rclone installed. After installing the LiveSync binary with Theos, run `python3 -B tests/livesync.py` as the same user to test foreground sync, duplicate prevention, vault status and an authenticated sync.

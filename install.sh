@@ -38,6 +38,17 @@ managed_account_matches() {
        $2 == /home/theos && $(id -Gn theos) == theos ]]
 }
 
+account_summary() {
+    local directory=$1
+    local -a configured=()
+    [[ ! -s $directory/.hermes/config.yaml ]] || configured+=(Hermes)
+    [[ ! -s $directory/.config/theos/livesync.yaml ]] || configured+=(LiveSync)
+    [[ ! -s $directory/.config/theos/r2.json ]] || configured+=(R2)
+    if (( ${#configured[@]} )); then
+        printf '    Saved configuration   %s\n' "${configured[*]}" >&2
+    fi
+}
+
 select_account() {
     local account account_uid account_home account_shell choice index managed_label=""
     local preferred=${SUDO_USER:-} preferred_home="" managed_index=-1
@@ -70,11 +81,13 @@ select_account() {
         printf '  %d) Use %s (%s)' "$((index + 1))" "${users[index]}" "${homes[index]}" >&2
         if [[ ${users[index]} == "$preferred" ]]; then printf ' [your account]' >&2; fi
         printf '\n' >&2
+        account_summary "${homes[index]}"
     done
     index=${#users[@]}
     if [[ -n $managed_label ]]; then
         managed_index=$((++index))
         printf '  %d) %s (/home/theos)\n' "$managed_index" "$managed_label" >&2
+        account_summary /home/theos
     fi
     local manual_index=$((index + 1))
     printf '  %d) Enter another existing username\n  0) Cancel\n' "$manual_index" >&2

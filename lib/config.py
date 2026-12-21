@@ -1,3 +1,4 @@
+import http.client
 import json
 import os
 import secrets
@@ -88,6 +89,57 @@ def set_timer(minutes):
                  f"OnActiveSec={minutes}min\nOnUnitInactiveSec={minutes}min\n")
 
 
+def syncer_request(mcp, *, sync=False):
+    host, port = mcp["addr"].rsplit(":", 1)
+    if host != "127.0.0.1" or not port.isdecimal() or not 1024 <= int(port) <= 65535:
+        raise ValueError("Set a loopback address with theos config obsidian.")
+    conn = http.client.HTTPConnection(host, int(port), timeout=180 if sync else 2)
+    try:
+        if sync:
+            conn.request("POST", "/obsidian/api/sync", headers={
+                "Authorization": "Bearer " + mcp["auth_token"]})
+        else:
+            conn.request("GET", "/healthz")
+        response = conn.getresponse()
+        if response.status != 200:
+            raise ValueError(f"LiveSync returned HTTP {response.status}. Check the syncer logs.")
+        result = json.load(response)
+        if not isinstance(result, dict):
+            raise ValueError("Unexpected LiveSync response. Check the configured port.")
+        return result
+    except (OSError, http.client.HTTPException) as exc:
+        raise ValueError(f"Cannot reach LiveSync on port {port}. Check the syncer logs.") from exc
+    finally:
+        conn.close()
+
+
+def vault_status(offline=False):
+    live = load(LIVE)
+    if not live:
+        print("Choose Obsidian LiveSync in the menu to configure the vault.")
+        return
+    print(f'Vault        {live["vault_dir"]}')
+    mcp = live["mcp"]
+    if not mcp["enabled"]:
+        print("MCP and Vault Board are disabled.")
+        return
+    print(f'Vault Board  http://{mcp["addr"]}/obsidian/')
+    print(f'MCP          http://{mcp["addr"]}/mcp')
+    if mcp.get("oauth_issuer"):
+        print(f'Public URL   {mcp["oauth_issuer"]}/obsidian/')
+    if offline:
+        print("Start LiveSync to see file counts and sync times.")
+        return
+    response = syncer_request(mcp)
+    if not response.get("configured"):
+        raise ValueError("LiveSync is running without a configured vault.")
+    state = response["status"]
+    print(f'Files        {state["active_files"]} active, {state["dirty_files"]} pending, '
+          f'{state["conflict_files"]} conflicts')
+    print(f'Last pull    {state.get("last_pull_at") or "No pull recorded"}')
+    print(f'Last push    {state.get("last_push_at") or "No push recorded"}')
+
+
 def main(command, *args):
     if command == "get":
         source, *keys = args
@@ -109,6 +161,13 @@ def main(command, *args):
         write(Path(path), json.dumps(data, indent=2))
     elif command == "timer":
         set_timer(int(load(R2)["minutes"]))
+    elif command == "sync":
+        result = syncer_request(load(LIVE)["mcp"], sync=True)
+        if not result.get("ok"):
+            raise ValueError("Sync failed. Check the syncer logs.")
+        print(f'Sync complete. Pulled {result["pulled"]}, pushed {result["pushed"]}.')
+    elif command == "vault-status":
+        vault_status(offline=args == ("offline",))
     else:
         raise ValueError("Unknown configuration command.")
 
