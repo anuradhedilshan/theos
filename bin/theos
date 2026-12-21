@@ -18,7 +18,7 @@ usage() {
     cat <<'HELP'
 Theos VPS management
   theos                                 Interactive menu
-  theos setup                           Guided installation and setup
+  theos setup                           Choose components to install and configure
   theos install|config COMPONENT        hermes, obsidian or r2
   theos start|stop|restart|status|logs [COMPONENT]
   theos sync                            Sync the Obsidian vault
@@ -34,7 +34,7 @@ install_obsidian() {
 }
 setup() {
     if ! command -v gum >/dev/null; then "$cli" update gum || echo "Using basic terminal prompts." >&2; fi
-    install_hermes
+    if confirm "Install or configure Hermes Agent?"; then install_hermes; fi
     if confirm "Set up Obsidian LiveSync?"; then install_obsidian; fi
     if confirm "Set up automatic Hermes backups?"; then configure_r2; fi
     echo "Setup complete. Run theos doctor to check services."
@@ -56,12 +56,12 @@ update() {
 menu() {
     local choice action component
     local -a args
-    while choice=$(choose "Install and setup" "Configure Hermes" "Configure Obsidian" \
+    while choice=$(choose "Install and setup" "Install or configure Hermes" "Configure Obsidian" \
                            "Configure R2" "Manage services" "Sync vault" "Backup and restore" \
                            Status Logs Update Doctor Exit); do
         case $choice in
             "Install and setup") args=(setup) ;;
-            "Configure Hermes") args=(config hermes) ;;
+            "Install or configure Hermes") args=(install hermes) ;;
             "Configure Obsidian") args=(install obsidian) ;;
             "Configure R2") args=(config r2) ;;
             "Manage services")
@@ -89,7 +89,10 @@ case ${1:-} in
     install|config)
         case "$1 ${2:-}" in
             "install hermes") install_hermes ;;
-            "config hermes") hermes setup; configure_hermes ;;
+            "config hermes")
+                command -v hermes >/dev/null || die "Run theos install hermes first."
+                hermes setup
+                configure_hermes ;;
             "install obsidian") install_obsidian ;;
             "config obsidian") configure_obsidian ;;
             *" r2") configure_r2 ;;

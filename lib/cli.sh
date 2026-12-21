@@ -1,5 +1,6 @@
 die() { echo "Theos: $*" >&2; exit 1; }
 ctl() { systemctl --user "$@"; }
+hermes_gateway_installed() { ctl cat hermes-gateway.service >/dev/null 2>&1; }
 cfg() { /usr/bin/python3 "$lib/config.py" "$@"; }
 snapshot() { /usr/bin/python3 "$lib/backup.py" "$@"; }
 ask() {
@@ -68,7 +69,7 @@ configure_hermes() {
     fi
     cfg integrate "${url%/}"
     hermes webapp --build-only
-    if ! ctl cat hermes-gateway.service >/dev/null 2>&1; then hermes gateway install --no-start-now --start-on-login; fi
+    if ! hermes_gateway_installed; then hermes gateway install --no-start-now --start-on-login; fi
     ctl enable hermes-gateway.service
     ctl restart hermes-gateway.service
 }
@@ -123,7 +124,8 @@ configure_obsidian() (
     mv "$stage/config.yaml" "$live"
     ctl enable theos-obsidian.service
     ctl restart theos-obsidian.service
-    if [[ -s $HOME/.hermes/config.yaml ]]; then cfg integrate; ctl try-restart hermes-gateway.service; fi
+    if [[ -s $HOME/.hermes/config.yaml ]]; then cfg integrate; fi
+    if hermes_gateway_installed; then ctl try-restart hermes-gateway.service; fi
 )
 sync_vault() (
     flock -x 9
@@ -207,7 +209,7 @@ services() {
         obsidian) units=(theos-obsidian.service) ;;
         r2) units=(theos-backup.timer) ;;
         all)
-            if [[ -s $HOME/.hermes/config.yaml ]]; then units+=(hermes-gateway.service); fi
+            if hermes_gateway_installed; then units+=(hermes-gateway.service); fi
             if [[ -s $live ]]; then units+=(theos-obsidian.service); fi
             if [[ -s $conf/r2.json ]]; then units+=(theos-backup.timer); fi ;;
         *) die "Choose hermes, obsidian or r2." ;;
@@ -224,7 +226,10 @@ services() {
 }
 doctor() {
     local failed=0
-    if ! command -v hermes || ! ctl is-active hermes-gateway.service; then failed=1; fi
+    if hermes_gateway_installed; then
+        command -v hermes || failed=1
+        ctl is-active hermes-gateway.service || failed=1
+    fi
     if [[ -s $live ]]; then
         ctl is-active theos-obsidian.service || failed=1
         "$syncer" config validate --config "$live" || failed=1

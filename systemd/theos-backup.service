@@ -1,6 +1,7 @@
 [Unit]
 Description=Back up Hermes to Cloudflare R2
 ConditionPathExists=%h/.config/theos/r2.json
+ConditionPathExists=%h/.hermes/config.yaml
 
 [Service]
 Type=oneshot

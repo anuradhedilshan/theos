@@ -6,17 +6,20 @@ Theos sets up Hermes Agent, Obsidian LiveSync, and Cloudflare R2 snapshots on an
 sudo ./install.sh
 ```
 
-The installer creates the unprivileged `theos` account, enables its systemd user manager at boot, and opens the setup wizard.
+The installer creates the unprivileged `theos` account, enables its systemd user manager at boot, and opens the setup wizard. Each component is optional. Answer **No** to skip that step and continue. Skipping a step preserves any existing setup for that component.
 
 1. Complete the official Hermes onboarding and connect a model provider. Theos builds the Hermes Webapp and configures the gateway service.
 2. Import an Obsidian **Self-hosted LiveSync** Setup URI. Enter its passphrase if the URI requires one. Choose whether to enable the Vault Board and MCP.
 3. Enter the endpoint, bucket name, and credentials for a separate Cloudflare R2 backup bucket. Set the interval and retention or use the defaults.
+
+For an Obsidian-only setup, skip Hermes and R2 backups. You can add Hermes later with `theos install hermes`. If you configure R2 first, you can list, verify, or restore existing snapshots. Scheduled backups start once Hermes configuration exists.
 
 To reopen the menu after setup, run `sudo -iu theos` and then `theos`. Use `theos setup` to resume the wizard. The installer's `--prepare-only` option installs the CLI, user, and systemd units without starting user services or opening the wizard.
 
 | Command | Action |
 | --- | --- |
 | `theos` | Open the interactive menu |
+| `theos install hermes` | Install and set up Hermes when needed |
 | `theos config hermes` | Reopen the native Hermes wizard |
 | `theos install obsidian` | Install LiveSync and import a Setup URI |
 | `theos config r2` | Configure the backup bucket and timer |
@@ -27,7 +30,7 @@ To reopen the menu after setup, run `sudo -iu theos` and then `theos`. Use `theo
 
 ## Vault and network
 
-LiveSync keeps the default vault at `/home/theos/vault` and connects directly to your configured S3-compatible store. Enabling MCP serves the Vault Board at `/obsidian/` and MCP at `/mcp` on `127.0.0.1:42617`. Theos adds a local MCP entry in Hermes automatically. The syncer has no upstream proxy configured.
+LiveSync keeps the default vault at `/home/theos/vault` and connects directly to your configured S3-compatible store. Enabling MCP serves the Vault Board at `/obsidian/` and MCP at `/mcp` on `127.0.0.1:42617`. When you set up both components, Theos adds a local MCP entry in Hermes automatically. The syncer has no upstream proxy configured.
 
 Hermes Webapp listens on `127.0.0.1:9120`. For local access from your computer, forward the ports over SSH.
 
