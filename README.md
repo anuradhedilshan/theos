@@ -6,7 +6,13 @@ Theos sets up Hermes Agent, Obsidian LiveSync, and Cloudflare R2 snapshots on an
 sudo ./install.sh
 ```
 
-The installer creates the unprivileged `theos` account, enables its systemd user manager at boot, and opens the setup wizard. Each component is optional. Answer **No** to skip that step and continue. Skipping a step preserves any existing setup for that component.
+In the terminal menu, choose your existing account by number or select **Use the managed theos account**. If your account is missing from the list, select **Enter another existing username**. To skip the menu, pass the username directly:
+
+```sh
+sudo ./install.sh --user ubuntu
+```
+
+For unattended runs without `--user`, the installer uses the managed `theos` account. It enables the selected account's systemd user manager at boot and opens the setup wizard. Each component is optional. Answer **No** to skip that step and continue.
 
 1. Complete the official Hermes onboarding and connect a model provider. Theos builds the Hermes Webapp and configures the gateway service.
 2. Import an Obsidian **Self-hosted LiveSync** Setup URI. Enter its passphrase if the URI requires one. Choose whether to enable the Vault Board and MCP.
@@ -14,7 +20,19 @@ The installer creates the unprivileged `theos` account, enables its systemd user
 
 For an Obsidian-only setup, skip Hermes and R2 backups. You can add Hermes later with `theos install hermes`. If you configure R2 first, you can list, verify, or restore existing snapshots. Scheduled backups start once Hermes configuration exists.
 
-To reopen the menu after setup, run `sudo -iu theos` and then `theos`. Use `theos setup` to resume the wizard. The installer's `--prepare-only` option installs the CLI, user, and systemd units without starting user services or opening the wizard.
+Run `theos` from the selected account to open the menu, or `theos setup` to resume the wizard. To switch from an administrator shell, use `sudo -iu theos` or substitute the username you selected.
+
+For a Docker test container without systemd as PID 1, run `./install.sh --prepare-only` as root in an interactive terminal. Choose the account from the same menu. This installs the CLI and unit files without opening the wizard or starting services.
+
+### Test only Obsidian setup in Docker
+
+From the selected non-root account in the container, run:
+
+```sh
+theos install obsidian --no-start
+```
+
+Paste a **Self-hosted LiveSync** Setup URI and follow the prompts. The CLI trims whitespace around the URI and keeps spaces in the passphrase. The command verifies the storage connection and saves `~/.config/theos/livesync.yaml`. It leaves services and Hermes configuration alone. To run the syncer manually, copy the foreground command printed at the end. Use `theos config obsidian --no-start` to repeat the wizard with the syncer already installed.
 
 | Command | Action |
 | --- | --- |
@@ -30,7 +48,7 @@ To reopen the menu after setup, run `sudo -iu theos` and then `theos`. Use `theo
 
 ## Vault and network
 
-LiveSync keeps the default vault at `/home/theos/vault` and connects directly to your configured S3-compatible store. Enabling MCP serves the Vault Board at `/obsidian/` and MCP at `/mcp` on `127.0.0.1:42617`. When you set up both components, Theos adds a local MCP entry in Hermes automatically. The syncer has no upstream proxy configured.
+LiveSync keeps the default vault at `~/vault` and connects directly to your configured S3-compatible store. Enabling MCP serves the Vault Board at `/obsidian/` and MCP at `/mcp` on `127.0.0.1:42617`. When you set up both components, Theos adds a local MCP entry in Hermes automatically. The syncer has no upstream proxy configured.
 
 Hermes Webapp listens on `127.0.0.1:9120`. For local access from your computer, forward the ports over SSH.
 
@@ -38,7 +56,7 @@ Hermes Webapp listens on `127.0.0.1:9120`. For local access from your computer, 
 ssh -L 9120:127.0.0.1:9120 -L 42617:127.0.0.1:42617 your-user@your-vps
 ```
 
-Run `hermes webapp --no-open` on the VPS as `theos` to get a one-use Hermes sign-in link. Open `http://localhost:42617/obsidian/` for the Vault Board and use the token saved under `mcp.auth_token` in `~/.config/theos/livesync.yaml`.
+Run `hermes webapp --no-open` on the VPS from the selected account to get a one-use Hermes sign-in link. Open `http://localhost:42617/obsidian/` for the Vault Board and use the token saved under `mcp.auth_token` in `~/.config/theos/livesync.yaml`.
 
 ### Separate HTTPS proxy
 
@@ -60,12 +78,12 @@ Preserve the incoming paths and forward WebSockets for Hermes if you use another
 
 ## Storage and migration
 
-| Data | Location on the VPS |
+| Data | Location in the selected account |
 | --- | --- |
-| Hermes config, sessions, and secrets | `/home/theos/.hermes/` |
-| LiveSync config and metadata database | `/home/theos/.config/theos/` |
-| Default vault | `/home/theos/vault/` |
-| R2 backup configuration and credentials | `/home/theos/.config/theos/r2.json` |
+| Hermes config, sessions, and secrets | `~/.hermes/` |
+| LiveSync config and metadata database | `~/.config/theos/` |
+| Default vault | `~/vault/` |
+| R2 backup configuration and credentials | `~/.config/theos/r2.json` |
 
 Moving from Docker or Heroku is a fresh native install. Keep a copy of the old data before switching. Import the existing Setup URI to rebuild the VPS vault from its LiveSync bucket. If you migrate Hermes profiles or keys, use Hermes's own backup and import workflow. Reconfigure the LiveSync MCP entry with `theos config obsidian` after importing Hermes configuration.
 
@@ -77,10 +95,10 @@ Snapshots include Hermes configuration with credential fields filtered, selected
 
 ## Package access
 
-Use `theos apt install ffmpeg` from the dedicated account. The VPS administrator controls the exact package names in `/etc/theos/allowed-packages`. The root-owned helper accepts those names from the configured apt repositories. The account has no general sudo access.
+Use `theos apt install ffmpeg` from the managed `theos` account. The VPS administrator controls the exact package names in `/etc/theos/allowed-packages`. The root-owned helper accepts those names from the configured apt repositories. When you choose an existing user with `--user`, package permissions follow that account's existing sudo policy.
 
 ## Verify the installation
 
-Run `theos doctor` and `theos status` as `theos`. If you enabled R2 backups, run `theos backup` to take an initial snapshot and `theos backup verify` to check it. Use `theos logs obsidian` or `theos logs r2` to diagnose a service failure.
+Run `theos doctor` and `theos status` from the selected account. If you enabled R2 backups, run `theos backup` to take an initial snapshot and `theos backup verify` to check it. Use `theos logs obsidian` or `theos logs r2` to diagnose a service failure.
 
 The included tests use simulated storage. Run `python3 -B tests/snapshots.py` with Python, PyYAML, and rclone installed. After installing the LiveSync binary with Theos, run `python3 -B tests/livesync.py` as the same user to test its HTTP routes and an authenticated sync.

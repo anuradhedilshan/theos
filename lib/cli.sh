@@ -4,15 +4,19 @@ hermes_gateway_installed() { ctl cat hermes-gateway.service >/dev/null 2>&1; }
 cfg() { /usr/bin/python3 "$lib/config.py" "$@"; }
 snapshot() { /usr/bin/python3 "$lib/backup.py" "$@"; }
 ask() {
-    local text=$1 default=${2:-} value
+    local text=$1 default=${2:-} mode=${3:-text} value
     local -a options=()
     if [[ -t 0 ]] && command -v gum >/dev/null; then
-        if [[ ${3:-} == secret ]]; then options+=(--password); fi
-        value=$(gum input --prompt "$text > " --value "$default" "${options[@]}") || return
+        if [[ $mode == secret* ]]; then options+=(--password); fi
+        value=$(gum input --char-limit 0 --prompt "$text > " --value "$default" "${options[@]}") || return
     else
-        if [[ ${3:-} == secret ]]; then options+=(-s); fi
-        read -r "${options[@]}" -p "$text${default:+ [$default]} > " value || return
-        if [[ ${3:-} == secret ]]; then echo >&2; fi
+        if [[ $mode == secret* ]]; then options+=(-s); fi
+        IFS= read -r "${options[@]}" -p "$text${default:+ [$default]} > " value || return
+        if [[ $mode == secret* ]]; then echo >&2; fi
+    fi
+    if [[ $mode != secret ]]; then
+        value=${value#"${value%%[![:space:]]*}"}
+        value=${value%"${value##*[![:space:]]}"}
     fi
     printf '%s' "${value:-$default}"
 }
@@ -92,7 +96,7 @@ configure_obsidian() (
     if [[ -s $live ]] && ! confirm "Import a different setup URI?"; then
         cp "$live" "$stage/config.yaml"
     else
-        uri=$(ask "Obsidian LiveSync setup URI" "" secret)
+        uri=$(ask "Obsidian LiveSync setup URI" "" secret-trim)
         [[ $uri == obsidian://* ]] || die "Expected an Obsidian LiveSync setup URI."
         pass=$(ask "Setup URI passphrase (optional)" "" secret)
         LIVESYNC_URI_PASSPHRASE="$pass" "$syncer" setup --config "$stage/config.yaml" "$uri" </dev/null
@@ -111,7 +115,7 @@ configure_obsidian() (
         url=$(ask "Obsidian HTTPS origin (optional)" "$(cfg get livesync.yaml mcp oauth_issuer)")
         origin "$url"
         if [[ -z $token ]] || confirm "Change the MCP token?"; then
-            token=$(ask "MCP token (blank generates one)" "" secret)
+            token=$(ask "MCP token (blank generates one)" "" secret-trim)
             if [[ ! $token ]]; then
                 token=$(/usr/bin/python3 -c 'import secrets;print(secrets.token_urlsafe(32))')
                 echo "Generated a token in $live under mcp.auth_token."
@@ -122,6 +126,12 @@ configure_obsidian() (
     printf '%s\n' "$token" | cfg live "$stage/config.yaml" "$vault" "$mcp" "$port" "${url%/}"
     "$syncer" config validate --config "$stage/config.yaml" --db "$stage/validate.db"
     mv "$stage/config.yaml" "$live"
+    if [[ ${1:-} == --no-start ]]; then
+        echo "LiveSync configuration saved to $live."
+        echo "To run the syncer in this shell:"
+        printf '  %q daemon --config %q --mcp-proxy-upstream=\n' "$syncer" "$live"
+        return 0
+    fi
     ctl enable theos-obsidian.service
     ctl restart theos-obsidian.service
     if [[ -s $HOME/.hermes/config.yaml ]]; then cfg integrate; fi

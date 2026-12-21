@@ -20,6 +20,8 @@ Theos VPS management
   theos                                 Interactive menu
   theos setup                           Choose components to install and configure
   theos install|config COMPONENT        hermes, obsidian or r2
+  theos install|config obsidian --no-start
+                                        Save LiveSync setup without starting services
   theos start|stop|restart|status|logs [COMPONENT]
   theos sync                            Sync the Obsidian vault
   theos backup [list|verify|restore] [SNAPSHOT]
@@ -30,7 +32,7 @@ HELP
 }
 install_obsidian() {
     if [[ ! -x $syncer ]]; then release anuradhedilshan/obsidian-livesync-headless obsidian-headless-syncer; fi
-    configure_obsidian
+    configure_obsidian "$@"
 }
 setup() {
     if ! command -v gum >/dev/null; then "$cli" update gum || echo "Using basic terminal prompts." >&2; fi
@@ -79,7 +81,7 @@ menu() {
     done
 }
 case ${1:-} in help|--help|-h) usage; exit 0;; esac
-(( EUID != 0 )) || die "Run as the dedicated user with sudo -iu theos."
+(( EUID != 0 )) || die "Run as your selected non-root account, for example sudo -iu theos."
 mkdir -p "$conf" "$HOME/.local/bin"
 chmod 700 "$conf"
 cd "$HOME"
@@ -93,8 +95,12 @@ case ${1:-} in
                 command -v hermes >/dev/null || die "Run theos install hermes first."
                 hermes setup
                 configure_hermes ;;
-            "install obsidian") install_obsidian ;;
-            "config obsidian") configure_obsidian ;;
+            "install obsidian"|"config obsidian")
+                action=$1
+                shift 2
+                [[ $# == 0 || ( $# == 1 && $1 == --no-start ) ]] ||
+                    die "Use theos $action obsidian [--no-start]."
+                if [[ $action == install ]]; then install_obsidian "$@"; else configure_obsidian "$@"; fi ;;
             *" r2") configure_r2 ;;
             *) die "Choose hermes, obsidian or r2." ;;
         esac ;;
