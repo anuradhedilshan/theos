@@ -6,19 +6,21 @@ Theos sets up Hermes Agent, Obsidian LiveSync, and Cloudflare R2 snapshots on an
 sudo ./install.sh
 ```
 
-In the terminal menu, choose your existing account by number or select **Use the managed theos account**. If your account is missing from the list, select **Enter another existing username**. To skip the menu, pass the username directly:
+The account menu shows each username and home directory. When you run the installer with sudo, it lists your existing account first if eligible. Choose it to reuse your account, choose the dedicated `theos` option, or enter another existing username. To skip the menu, pass the username directly:
 
 ```sh
 sudo ./install.sh --user ubuntu
 ```
 
-For unattended runs without `--user`, the installer uses the managed `theos` account. It enables the selected account's systemd user manager at boot and opens the setup wizard. Each component is optional. Answer **No** to skip that step and continue.
+For unattended runs without `--user`, the installer uses the managed `theos` account. It enables the selected account's systemd user manager at boot and opens the setup wizard. The wizard offers each component in order. Answer **No** to skip a step. If a component fails, the wizard continues and displays each setup result and service state at the end.
 
 1. Complete the official Hermes onboarding and connect a model provider. Theos builds the Hermes Webapp and configures the gateway service.
 2. Import an Obsidian **Self-hosted LiveSync** Setup URI. Enter its passphrase if the URI requires one. Choose whether to enable the Vault Board and MCP.
 3. Enter the endpoint, bucket name, and credentials for a separate Cloudflare R2 backup bucket. Set the interval and retention or use the defaults.
 
 For an Obsidian-only setup, skip Hermes and R2 backups. You can add Hermes later with `theos install hermes`. If you configure R2 first, you can list, verify, or restore existing snapshots. Scheduled backups start once Hermes configuration exists.
+
+If Hermes already runs under the selected account, Theos keeps the running gateway. Use `theos status hermes` to check it. Obsidian setup can update the local Hermes MCP configuration. Restart Hermes when you want to apply that change to the running gateway.
 
 Run `theos` from the selected account to open the menu, or `theos setup` to resume the wizard. To switch from an administrator shell, use `sudo -iu theos` or substitute the username you selected.
 
@@ -99,6 +101,17 @@ Use `theos apt install ffmpeg` from the managed `theos` account. The VPS adminis
 
 ## Verify the installation
 
-Run `theos doctor` and `theos status` from the selected account. If you enabled R2 backups, run `theos backup` to take an initial snapshot and `theos backup verify` to check it. Use `theos logs obsidian` or `theos logs r2` to diagnose a service failure.
+Run `theos status` from the selected account for the gateway, syncer, and backup timer states. It shows process IDs and start times when available, plus the last backup result recorded by systemd and the next scheduled run. The setup wizard shows the same status alongside each setup result.
+
+Run `theos doctor` to check service and storage connectivity. If you enabled R2 backups, run `theos backup` to take an initial snapshot and `theos backup verify` to check it. Use `theos logs obsidian` or `theos logs r2` to diagnose a service failure.
+
+If the user manager is unavailable on the VPS, an administrator can enable it for the selected account. This example uses `agent`.
+
+```sh
+sudo loginctl enable-linger agent
+sudo systemctl start "user@$(id -u agent).service"
+sudo -iu agent
+theos status
+```
 
 The included tests use simulated storage. Run `python3 -B tests/snapshots.py` with Python, PyYAML, and rclone installed. After installing the LiveSync binary with Theos, run `python3 -B tests/livesync.py` as the same user to test its HTTP routes and an authenticated sync.

@@ -9,8 +9,8 @@ live=$conf/livesync.yaml
 syncer=$HOME/.local/bin/obsidian-headless-syncer
 export PATH="$HOME/.local/bin:$PATH"
 export HERMES_HOME="$HOME/.hermes"
-export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$UID}"
-export DBUS_SESSION_BUS_ADDRESS="${DBUS_SESSION_BUS_ADDRESS:-unix:path=$XDG_RUNTIME_DIR/bus}"
+export XDG_RUNTIME_DIR="/run/user/$UID"
+export DBUS_SESSION_BUS_ADDRESS="unix:path=$XDG_RUNTIME_DIR/bus"
 export PYTHONDONTWRITEBYTECODE=1
 source "$lib/cli.sh"
 
@@ -35,11 +35,28 @@ install_obsidian() {
     configure_obsidian "$@"
 }
 setup() {
+    local index failed=0
+    local -a components=(hermes obsidian r2)
+    local -a names=("Hermes Agent" "Obsidian LiveSync" "R2 backups")
+    local -a questions=("Install or configure Hermes Agent?" "Set up Obsidian LiveSync?" "Set up automatic Hermes backups?")
+    local -a results=()
+
     if ! command -v gum >/dev/null; then "$cli" update gum || echo "Using basic terminal prompts." >&2; fi
-    if confirm "Install or configure Hermes Agent?"; then install_hermes; fi
-    if confirm "Set up Obsidian LiveSync?"; then install_obsidian; fi
-    if confirm "Set up automatic Hermes backups?"; then configure_r2; fi
-    echo "Setup complete. Run theos doctor to check services."
+    for index in "${!components[@]}"; do
+        printf '\n[%d/%d] %s\n' "$((index + 1))" "${#components[@]}" "${names[index]}"
+        if ! confirm "${questions[index]}"; then
+            results+=(Skipped)
+        # Run each step in its own CLI process so a failure cannot end the wizard.
+        elif "$cli" install "${components[index]}"; then
+            results+=(Completed)
+        else
+            results+=(Failed)
+            failed=1
+            printf '%s setup did not complete.\n' "${names[index]}" >&2
+        fi
+    done
+    show_services "${results[@]}"
+    return "$failed"
 }
 update() {
     case ${1:-all} in
@@ -81,7 +98,7 @@ menu() {
     done
 }
 case ${1:-} in help|--help|-h) usage; exit 0;; esac
-(( EUID != 0 )) || die "Run as your selected non-root account, for example sudo -iu theos."
+(( EUID != 0 )) || die "Run theos directly as your selected non-root account."
 mkdir -p "$conf" "$HOME/.local/bin"
 chmod 700 "$conf"
 cd "$HOME"
@@ -93,6 +110,10 @@ case ${1:-} in
             "install hermes") install_hermes ;;
             "config hermes")
                 command -v hermes >/dev/null || die "Run theos install hermes first."
+                require_user_manager
+                if ! ctl is-active --quiet hermes-gateway.service && hermes_gateway_running; then
+                    die "Hermes is running outside this account's user service. Use its existing Hermes installation to configure it."
+                fi
                 hermes setup
                 configure_hermes ;;
             "install obsidian"|"config obsidian")

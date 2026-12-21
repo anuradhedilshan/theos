@@ -1,6 +1,27 @@
 die() { echo "Theos: $*" >&2; exit 1; }
 ctl() { systemctl --user "$@"; }
+require_user_manager() {
+    if ctl show-environment >/dev/null 2>&1; then return 0; fi
+    printf 'Theos could not reach the systemd user manager for %s at %s.\n' "$(id -un)" "$XDG_RUNTIME_DIR" >&2
+    if [[ $(ps -p 1 -o comm=) == systemd ]]; then
+        printf 'As an administrator, run sudo loginctl enable-linger %q and sudo systemctl start user@%s.service.\n' "$(id -un)" "$UID" >&2
+    else
+        echo "On a host without systemd, use theos install obsidian --no-start for manual setup." >&2
+    fi
+    return 1
+}
 hermes_gateway_installed() { ctl cat hermes-gateway.service >/dev/null 2>&1; }
+hermes_gateway_running() {
+    local status
+    if ctl is-active --quiet hermes-gateway.service 2>/dev/null ||
+            systemctl --system is-active --quiet hermes-gateway.service 2>/dev/null; then
+        return 0
+    fi
+    command -v hermes >/dev/null || return 1
+    status=$(NO_COLOR=1 hermes gateway status 2>/dev/null) || return 1
+    # Hermes reports foreground and detached gateways through its own process check.
+    [[ $status == *"Gateway is running"* || $status == *"Gateway process is running for this profile"* ]]
+}
 cfg() { /usr/bin/python3 "$lib/config.py" "$@"; }
 snapshot() { /usr/bin/python3 "$lib/backup.py" "$@"; }
 ask() {
@@ -75,9 +96,20 @@ configure_hermes() {
     hermes webapp --build-only
     if ! hermes_gateway_installed; then hermes gateway install --no-start-now --start-on-login; fi
     ctl enable hermes-gateway.service
-    ctl restart hermes-gateway.service
+    if ctl is-active --quiet hermes-gateway.service; then
+        if confirm "Restart the running Hermes gateway to apply changes?"; then
+            ctl restart hermes-gateway.service
+        fi
+    else
+        ctl start hermes-gateway.service
+    fi
 }
 install_hermes() {
+    if hermes_gateway_running; then
+        echo "Hermes is already running. Keeping the existing gateway."
+        return 0
+    fi
+    require_user_manager
     if ! command -v hermes >/dev/null; then
         curl -fsSL https://hermes-agent.nousresearch.com/install.sh | bash -s -- --no-gateway-service
         hash -r
@@ -91,6 +123,7 @@ install_hermes() {
 configure_obsidian() (
     local stage uri pass vault addr port token mcp=no url=""
     [[ -x $syncer ]] || die "Run theos install obsidian"
+    if [[ ${1:-} != --no-start ]]; then require_user_manager; fi
     stage=$(mktemp -d "$conf/.live.XXXXXX")
     trap 'rm -rf "$stage"' EXIT
     if [[ -s $live ]] && ! confirm "Import a different setup URI?"; then
@@ -134,8 +167,10 @@ configure_obsidian() (
     fi
     ctl enable theos-obsidian.service
     ctl restart theos-obsidian.service
-    if [[ -s $HOME/.hermes/config.yaml ]]; then cfg integrate; fi
-    if hermes_gateway_installed; then ctl try-restart hermes-gateway.service; fi
+    if [[ -s $HOME/.hermes/config.yaml ]]; then
+        cfg integrate
+        echo "Updated Hermes MCP settings. Restart Hermes when you want to reload them."
+    fi
 )
 sync_vault() (
     flock -x 9
@@ -155,6 +190,7 @@ sync_vault() (
 
 configure_r2() (
     local endpoint bucket minutes days access secret stage names
+    require_user_manager
     endpoint=$(ask "R2 account endpoint" "$(cfg get r2.json endpoint)")
     endpoint=${endpoint%/}
     [[ $endpoint =~ ^https://[a-zA-Z0-9.-]+\.r2\.cloudflarestorage\.com$ ]] || die "Invalid R2 endpoint."
@@ -211,9 +247,96 @@ backup() {
         *) die "Use theos backup [list|verify|restore] [SNAPSHOT]" ;;
     esac
 }
+service_status_row() {
+    local label=$1 unit=$2 config=$3 manager=$4 setup_result=${5:-}
+    local state="not configured" details="-" properties key value
+    local load="" active="" since="" pid=""
+
+    if [[ $manager == available ]] &&
+            properties=$(ctl show --property=LoadState --property=ActiveState \
+                --property=MainPID --property=ActiveEnterTimestamp "$unit" 2>/dev/null); then
+        while IFS='=' read -r key value; do
+            case $key in
+                LoadState) load=$value ;;
+                ActiveState) active=$value ;;
+                MainPID) pid=$value ;;
+                ActiveEnterTimestamp) since=$value ;;
+            esac
+        done <<< "$properties"
+    fi
+    if [[ $load == loaded && -n $active && ( -s $config || $active != inactive ) ]]; then
+        state=$active
+        if [[ $state == active && -n $since && $since != n/a ]]; then details="Since $since"; fi
+        if [[ $state == active && $pid =~ ^[1-9][0-9]*$ ]]; then
+            if [[ $details == "-" ]]; then details="PID $pid"; else details="PID $pid · $details"; fi
+        fi
+    elif [[ -s $config ]]; then
+        case $manager:$load in
+            unavailable:*) state="manager unavailable" ;;
+            available:not-found) state="unit missing" ;;
+            available:) state="unknown" ;;
+            *) state=$load ;;
+        esac
+    fi
+    if [[ $unit == hermes-gateway.service && $state != active ]] && hermes_gateway_running; then
+        state=running
+        details="Existing gateway"
+    fi
+    if [[ -n $setup_result ]]; then
+        printf '%-20s %-11s %-20s %s\n' "$label" "$setup_result" "$state" "$details"
+    else
+        printf '%-20s %-20s %s\n' "$label" "$state" "$details"
+    fi
+}
+show_services() {
+    local manager=available details key value backup_result="" backup_end=""
+    if ! ctl show-environment >/dev/null 2>&1; then manager=unavailable; fi
+
+    printf '\nService status for %s\n\n' "$(id -un)"
+    if (( $# )); then
+        printf '%-20s %-11s %-20s %s\n' Component Setup Status Details
+    else
+        printf '%-20s %-20s %s\n' Component Status Details
+    fi
+    service_status_row "Hermes gateway" hermes-gateway.service "$HOME/.hermes/config.yaml" "$manager" "${1:-}"
+    service_status_row "Obsidian syncer" theos-obsidian.service "$live" "$manager" "${2:-}"
+    service_status_row "R2 backup timer" theos-backup.timer "$conf/r2.json" "$manager" "${3:-}"
+
+    if [[ $manager == unavailable ]]; then
+        echo
+        require_user_manager || true
+    elif [[ -s $conf/r2.json ]]; then
+        echo
+        if details=$(ctl show --property=Result --property=ExecMainExitTimestamp theos-backup.service 2>/dev/null); then
+            while IFS='=' read -r key value; do
+                case $key in
+                    Result) backup_result=$value ;;
+                    ExecMainExitTimestamp) backup_end=$value ;;
+                esac
+            done <<< "$details"
+        fi
+        if [[ -n $backup_end && $backup_end != n/a ]]; then
+            printf 'Last scheduled backup  %s (%s)\n' "$backup_end" "${backup_result:-unknown}"
+        else
+            echo "No completed scheduled backup recorded by systemd."
+        fi
+        if ! ctl --no-pager --full list-timers --all theos-backup.timer; then
+            echo "R2 backup schedule unavailable."
+        fi
+    fi
+}
 services() {
     local action=$1 unit
     local -a units=() filters=()
+    if [[ $action == status && ${2:-all} == all ]]; then
+        show_services
+        return
+    fi
+    if [[ $action == status && ${2:-all} == hermes ]] && command -v hermes >/dev/null; then
+        hermes gateway status
+        return
+    fi
+    if [[ $action != logs ]]; then require_user_manager; fi
     case ${2:-all} in
         hermes) units=(hermes-gateway.service) ;;
         obsidian) units=(theos-obsidian.service) ;;
@@ -236,9 +359,12 @@ services() {
 }
 doctor() {
     local failed=0
-    if hermes_gateway_installed; then
-        command -v hermes || failed=1
-        ctl is-active hermes-gateway.service || failed=1
+    require_user_manager
+    if hermes_gateway_running; then
+        echo "Hermes gateway is running."
+    elif hermes_gateway_installed; then
+        echo "Hermes gateway is inactive."
+        failed=1
     fi
     if [[ -s $live ]]; then
         ctl is-active theos-obsidian.service || failed=1

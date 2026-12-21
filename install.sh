@@ -8,34 +8,98 @@ usage() {
     echo "Choose an account in the terminal menu or pass --user USER to select it directly."
 }
 
+read_account() {
+    local account entry
+    if ! entry=$(getent passwd -- "$target_user"); then
+        printf "User '%s' does not exist.\n" "$target_user" >&2
+        return 1
+    fi
+    IFS=: read -r account _ target_uid _ _ target_home target_shell <<< "$entry"
+    if [[ $account != "$target_user" || ! $target_uid =~ ^[1-9][0-9]*$ ]]; then
+        echo "Choose an existing non-root username." >&2
+        return 1
+    fi
+    if [[ $target_home != /* || $target_home == / || ! -d $target_home ]]; then
+        printf "User '%s' needs a home directory.\n" "$target_user" >&2
+        return 1
+    fi
+}
+
+check_existing_account() {
+    read_account || return 1
+    if ! runuser -u "$target_user" -- test -w "$target_home"; then
+        printf "User '%s' needs write access to %s.\n" "$target_user" "$target_home" >&2
+        return 1
+    fi
+}
+
+managed_account_matches() {
+    [[ -f /etc/theos/uid && $(< /etc/theos/uid) == "$1" &&
+       $2 == /home/theos && $(id -Gn theos) == theos ]]
+}
+
 select_account() {
-    local account account_uid account_home account_shell choice
-    local PS3="Choose the account for Theos > "
-    local -a options=("Use the managed theos account")
+    local account account_uid account_home account_shell choice index managed_label=""
+    local preferred=${SUDO_USER:-} preferred_home="" managed_index=-1
+    local -a users=() homes=()
+
+    if ! id theos >/dev/null 2>&1; then
+        managed_label="Create a dedicated theos account"
+    elif managed_account_matches "$(id -u theos)" "$(getent passwd theos | cut -d: -f6)"; then
+        managed_label="Use the managed theos account"
+    fi
 
     while IFS=: read -r account _ account_uid _ _ account_home account_shell; do
-        [[ $account_uid =~ ^[0-9]+$ && $account_uid -ge 1000 &&
-           $account_uid -ne 65534 && -d $account_home ]] || continue
+        [[ $account_uid =~ ^[1-9][0-9]*$ && $account_uid != 65534 && -d $account_home ]] || continue
         case $account_shell in ""|*/false|*/nologin) continue ;; esac
-        options+=("Use existing account $account")
+        if [[ $account == theos && $managed_label == "Use the managed theos account" ]]; then continue; fi
+        if [[ $account == "$preferred" ]]; then
+            preferred_home=$account_home
+        elif (( account_uid >= 1000 )); then
+            users+=("$account")
+            homes+=("$account_home")
+        fi
     done < <(getent passwd)
-    options+=("Enter another existing username" "Cancel")
+    if [[ -n $preferred_home ]]; then
+        users=("$preferred" "${users[@]}")
+        homes=("$preferred_home" "${homes[@]}")
+    fi
 
-    select choice in "${options[@]}"; do
-        case $choice in
-            "Use the managed theos account") return 0 ;;
-            "Use existing account "*)
-                target_user=${choice#Use existing account }
-                existing_user=true
-                return 0 ;;
-            "Enter another existing username")
-                read -r -p "Existing username > " target_user || die "Account selection cancelled."
-                [[ -n $target_user && $target_user != -* ]] || die "Enter an existing username."
-                existing_user=true
-                return 0 ;;
-            Cancel) die "Account selection cancelled." ;;
-            *) echo "Choose a number from the menu." >&2 ;;
-        esac
+    printf '\nChoose who runs Theos\nServices and data will belong to the selected account.\n\n' >&2
+    for index in "${!users[@]}"; do
+        printf '  %d) Use %s (%s)' "$((index + 1))" "${users[index]}" "${homes[index]}" >&2
+        if [[ ${users[index]} == "$preferred" ]]; then printf ' [your account]' >&2; fi
+        printf '\n' >&2
+    done
+    index=${#users[@]}
+    if [[ -n $managed_label ]]; then
+        managed_index=$((++index))
+        printf '  %d) %s (/home/theos)\n' "$managed_index" "$managed_label" >&2
+    fi
+    local manual_index=$((index + 1))
+    printf '  %d) Enter another existing username\n  0) Cancel\n' "$manual_index" >&2
+
+    while read -r -p "Account number > " choice; do
+        if [[ $choice == 0 ]]; then die "Account selection cancelled."; fi
+        if [[ ! $choice =~ ^[1-9][0-9]{0,5}$ ]] || (( choice > manual_index )); then
+            echo "Enter a number from the list." >&2
+            continue
+        fi
+        if (( choice == managed_index )); then
+            target_user=theos
+            target_home=/home/theos
+            existing_user=false
+            return 0
+        fi
+        if (( choice == manual_index )); then
+            read -r -p "Existing username > " target_user || break
+        else
+            target_user=${users[choice - 1]}
+        fi
+        if check_existing_account; then
+            existing_user=true
+            return 0
+        fi
     done
     die "Account selection cancelled."
 }
@@ -70,25 +134,15 @@ if ! $existing_user && [[ -t 0 && -t 2 ]]; then
     select_account
 fi
 
-read_account() {
-    local account entry
-    entry=$(getent passwd -- "$target_user") || die "User '$target_user' does not exist."
-    IFS=: read -r account _ target_uid _ _ target_home target_shell <<< "$entry"
-    [[ $account == "$target_user" && $target_uid =~ ^[1-9][0-9]*$ ]] || die "Choose an existing non-root username."
-    [[ $target_home == /* && $target_home != / && -d $target_home ]] || die "User '$target_user' needs a home directory."
-}
-
 if $existing_user; then
-    read_account
-    runuser -u "$target_user" -- test -w "$target_home" ||
-        die "User '$target_user' needs write access to '$target_home'."
+    check_existing_account
 elif id theos >/dev/null 2>&1; then
     read_account
-    [[ -f /etc/theos/uid && $(< /etc/theos/uid) == "$target_uid" &&
-       $target_home == /home/theos && $(id -Gn theos) == theos ]] ||
+    managed_account_matches "$target_uid" "$target_home" ||
         die "The existing theos account is unmanaged. Use --user theos to select it explicitly."
 fi
 
+printf '\nInstalling Theos for %s using %s.\n\n' "$target_user" "${target_home:-/home/theos}"
 apt-get update
 DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
     ca-certificates curl git sudo python3 python3-yaml python3-venv rclone dbus-user-session \
